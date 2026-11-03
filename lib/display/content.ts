@@ -57,6 +57,12 @@ export interface Card {
    * minutes late is just confusing.
    */
   at?: number;
+  /**
+   * Relative odds of being picked as filler. Default 1. Last season's cards
+   * run at a fraction so they're always in the mix without crowding out
+   * what's happening now.
+   */
+  weight?: number;
 }
 
 const WEEKDAY = [
@@ -307,108 +313,52 @@ export function triggeredCards(d: Derived, now = Date.now()): Card[] {
  * the number of zeroes between a home game in Bangalore and a televised
  * final table, not any real equivalence.
  *
- * Figures are public career tournament earnings and are deliberately rounded
- * and hedged ("over"), because they move every time these players cash. If
- * they ever look badly stale, update them here — nothing else reads them.
+ * The figure is public career tournament earnings, deliberately rounded and
+ * hedged ("over") because it moves every time he cashes.
+ *
+ * One pro, not four: four versions of "0.0001% of the way" about the same
+ * person was the same joke four times.
  */
-const PROS: { name: string; usd: number; note: string }[] = [
-  { name: "Daniel Negreanu", usd: 50_000_000, note: "in live tournaments" },
-  { name: "Bryn Kenney", usd: 60_000_000, note: "in live tournaments" },
-  { name: "Phil Ivey", usd: 40_000_000, note: "in live tournaments" },
-  { name: "Phil Hellmuth", usd: 30_000_000, note: "in live tournaments" },
-];
+const PRO = { name: "Daniel Negreanu", usd: 50_000_000, note: "in live tournaments" };
 
 /** Rough INR per USD. Only ever used for jokes, so precision is irrelevant. */
 const USD_INR = 85;
-/** What a decent biryani costs. The unit of account round here. */
-const BIRYANI_INR = 300;
 
-function comparisonCards(d: Derived): Card[] {
+/**
+ * Jokes about scale. SEASON figures only — the board never shows anyone's
+ * all-time profit or loss, nor anything it could be worked back from.
+ */
+function jokeCards(d: Derived, activeIds: Set<string>): Card[] {
   const out: Card[] = [];
   const { group } = d;
-  const active = d.lifetime.filter((p) => p.isActive);
 
-  const leader = active[0];
+  const leader = d.season.standings.filter(
+    (p) => p.isActive || activeIds.has(p.playerId),
+  )[0];
   if (leader && leader.totalProfitLoss > 0 && leader.sessions >= 3) {
-    for (const pro of PROS) {
-      const proInr = pro.usd * USD_INR;
-      const share = (leader.totalProfitLoss / proInr) * 100;
-      out.push({
-        id: `pro-${pro.name.replace(/\s+/g, "-").toLowerCase()}`,
-        kind: "fact",
-        title: "Nearly there",
-        body: `${pro.name} has won over $${Math.round(pro.usd / 1_000_000)}m ${pro.note}. ${leader.displayName} is up ${formatINR(leader.totalProfitLoss)}. That's ${share.toFixed(5)}% of the way.`,
-        tone: "gold",
-        photoUrl: leader.photoUrl,
-      });
-    }
+    const proInr = PRO.usd * USD_INR;
+    const share = (leader.totalProfitLoss / proInr) * 100;
+    out.push({
+      id: "pro-nearly",
+      kind: "fact",
+      title: "Nearly there",
+      body: `${PRO.name} has won over $${Math.round(PRO.usd / 1_000_000)}m ${PRO.note}. ${leader.displayName} is up ${formatINR(leader.totalProfitLoss)} this season. That's ${share.toFixed(5)}% of the way.`,
+      tone: "gold",
+      photoUrl: leader.photoUrl,
+    });
 
-    // How long at their current rate.
     if (leader.avgProfitLoss > 0) {
-      const nights = Math.round(
-        (PROS[0].usd * USD_INR) / leader.avgProfitLoss,
-      );
+      const nights = Math.round(proInr / leader.avgProfitLoss);
       const years = Math.round(nights / 52);
       out.push({
         id: "pro-eta",
         kind: "fact",
         title: "Projected timeline",
-        body: `At ${formatINR(Math.round(leader.avgProfitLoss))} a night, ${leader.displayName} catches ${PROS[0].name} in ${years.toLocaleString("en-IN")} years. Assuming everyone keeps turning up.`,
+        body: `At this season's ${formatINR(Math.round(leader.avgProfitLoss))} a night, ${leader.displayName} catches ${PRO.name} in ${years.toLocaleString("en-IN")} years. Assuming everyone keeps turning up.`,
         tone: "gold",
         photoUrl: leader.photoUrl,
       });
     }
-  }
-
-  // Losses, denominated in biryani.
-  for (const p of active) {
-    if (p.sessions < 3 || p.totalProfitLoss >= -BIRYANI_INR * 5) continue;
-    const biryanis = Math.round(Math.abs(p.totalProfitLoss) / BIRYANI_INR);
-    out.push({
-      id: `biryani-${p.playerId}`,
-      kind: "fact",
-      title: "In real terms",
-      body: `${p.displayName} is down ${formatINR(Math.abs(p.totalProfitLoss))} all time. That is ${biryanis} biryanis, handed to this table, for nothing.`,
-      tone: "loss",
-      photoUrl: p.photoUrl,
-    });
-  }
-
-  // Hourly rate against doing literally anything else.
-  for (const p of active) {
-    if (p.profitPerHour === null || p.sessions < 4) continue;
-    if (p.profitPerHour >= 0) continue;
-    out.push({
-      id: `wage-${p.playerId}`,
-      kind: "fact",
-      title: "Career advice",
-      body: `${p.displayName} loses ${formatINR(Math.abs(Math.round(p.profitPerHour)))} an hour here. You could pay someone minimum wage to lose it for you and still come out ahead.`,
-      tone: "loss",
-      photoUrl: p.photoUrl,
-    });
-  }
-
-  // Hours, in working weeks.
-  if (group.totalHoursPlayed >= 40) {
-    const days = (group.totalHoursPlayed / 8).toFixed(0);
-    out.push({
-      id: "hours-as-work",
-      kind: "fact",
-      title: "Time well spent",
-      body: `${Math.round(group.totalHoursPlayed)} hours have been played at this table. That is ${days} full working days. Nobody has been promoted.`,
-      tone: "neutral",
-    });
-  }
-
-  // The table's total churn, in biryani.
-  if (group.totalMoney > 0) {
-    out.push({
-      id: "table-biryani",
-      kind: "fact",
-      title: "Money across this table",
-      body: `${formatINR(group.totalMoney)} has moved around this table. ${Math.round(group.totalMoney / BIRYANI_INR).toLocaleString("en-IN")} biryanis. And you still order the same one.`,
-      tone: "gold",
-    });
   }
 
   // Bracelets.
@@ -470,6 +420,16 @@ function milestoneCards(d: Derived, now: number): Card[] {
 //  Filler — rotates when nothing's happening
 // ============================================================
 
+/**
+ * THE RULE for everything below: no all-time profit or loss on the board,
+ * and nothing it could be worked back from — a per-night average (× nights),
+ * a per-hour rate (× hours), share of the pot in vs out (× money moved), or
+ * the gap between two all-time totals. The host removed these deliberately.
+ *
+ * Season P/L is fine — the idle board already shows the standings. All-time
+ * facts that aren't P/L totals are fine: win rate, streaks, attendance,
+ * reload habits, and single-night records (best / worst night).
+ */
 export function fillerCards(d: Derived, now = Date.now()): Card[] {
   const out: Card[] = [...milestoneCards(d, now)];
   const { group, live } = d;
@@ -513,35 +473,26 @@ export function fillerCards(d: Derived, now = Date.now()): Card[] {
     // Buy-in history is NOT a card. It lives permanently under each player's
     // nameplate on the board, so it's always visible rather than waiting on
     // a random rotation.
-
-    const elapsed = Date.now() - live.startedAt;
-    if (elapsed > 20 * 60 * 1000) {
-      out.push({
-        id: "tonight-elapsed",
-        kind: "stat",
-        title: "Playing for",
-        value: hours(elapsed),
-        subtitle:
-          group.avgDurationMs !== null
-            ? `average night is ${hours(group.avgDurationMs)}`
-            : undefined,
-        tone: "neutral",
-      });
-    }
+    //
+    // No "Playing for" card either — the board's own clock already shows it.
   }
 
-  // ---------- Lifetime leaderboards ----------
+  // ---------- Season standings ----------
+  //
+  // Replaces the old all-time profit table. During a game the board shows
+  // the table, not the idle standings, so this is where they get seen.
 
-  if (lifetime.length >= 2) {
+  const seasonRows = d.season.standings.filter((p) => p.sessions > 0);
+  if (seasonRows.length >= 2) {
     out.push({
-      id: "all-time-pl",
+      id: "season-standings",
       kind: "leaderboard",
-      title: "All-time profit",
-      subtitle: `${group.sessions} sessions`,
-      data: lifetime.map((p) => ({
+      title: `${d.season.label} standings`,
+      subtitle: `${d.season.sessions} night${d.season.sessions === 1 ? "" : "s"} so far`,
+      data: seasonRows.map((p) => ({
         label: p.displayName,
         value: p.totalProfitLoss,
-        display: `${p.totalProfitLoss > 0 ? "+" : ""}${formatINR(p.totalProfitLoss)}`,
+        display: signed(p.totalProfitLoss),
         photoUrl: p.photoUrl,
         tone:
           p.totalProfitLoss > 0
@@ -551,7 +502,11 @@ export function fillerCards(d: Derived, now = Date.now()): Card[] {
               : "neutral",
       })),
     });
+  }
 
+  // ---------- Lifetime leaderboards ----------
+
+  if (lifetime.length >= 2) {
     const byRate = [...lifetime]
       .filter((p) => p.sessions >= 2)
       .sort((a, b) => b.winRate - a.winRate);
@@ -570,20 +525,7 @@ export function fillerCards(d: Derived, now = Date.now()): Card[] {
       });
     }
 
-    const byVolume = [...lifetime].sort((a, b) => b.totalBuyIn - a.totalBuyIn);
-    out.push({
-      id: "money-through",
-      kind: "bar",
-      title: "Money put on the table",
-      subtitle: "All time",
-      data: byVolume.map((p) => ({
-        label: p.displayName,
-        value: p.totalBuyIn,
-        display: formatINR(p.totalBuyIn),
-        photoUrl: p.photoUrl,
-        tone: "gold",
-      })),
-    });
+    // No "money put on the table" chart — removed by the host.
   }
 
   // ---------- Per-player facts ----------
@@ -655,83 +597,9 @@ export function fillerCards(d: Derived, now = Date.now()): Card[] {
       });
     }
 
-    if (p.sessions >= 3 && p.totalProfitLoss < 0) {
-      out.push({
-        id: `donated-${p.playerId}`,
-        kind: "fact",
-        title: "Generous contributor",
-        body: `${p.displayName} has donated ${formatINR(Math.abs(p.totalProfitLoss))} to this table across ${p.sessions} nights.`,
-        tone: "loss",
-        photoUrl: p.photoUrl,
-      });
-    }
-
-    if (p.sessions >= 4) {
-      const perNight = Math.round(p.avgProfitLoss);
-      out.push({
-        id: `pace-${p.playerId}`,
-        kind: "fact",
-        title: "At this rate",
-        body:
-          perNight >= 0
-            ? `${p.displayName} averages +${formatINR(perNight)} a night. Twice a week, that's ${formatINR(perNight * 104)} a year.`
-            : `${p.displayName} averages ${formatINR(perNight)} a night. Twice a week, that's ${formatINR(perNight * 104)} a year. Sleep well.`,
-        tone: perNight >= 0 ? "win" : "loss",
-        photoUrl: p.photoUrl,
-      });
-    }
-
-    if (p.totalBuyInCount >= 10) {
-      out.push({
-        id: `rebuys-${p.playerId}`,
-        kind: "stat",
-        title: `${p.displayName}'s buy-ins`,
-        value: String(p.totalBuyInCount),
-        subtitle: `across ${p.sessions} sessions`,
-        tone: "gold",
-        photoUrl: p.photoUrl,
-      });
-    }
-
-    // ---------- The newer, nosier ones ----------
-
-    // Median against mean. Only worth saying when they disagree.
-    if (p.sessions >= 5) {
-      const med = Math.round(p.medianNight);
-      const avg = Math.round(p.avgProfitLoss);
-      if (Math.abs(med - avg) >= 500) {
-        out.push({
-          id: `median-${p.playerId}`,
-          kind: "fact",
-          title: "One good night is doing a lot of work",
-          body:
-            avg > med
-              ? `${p.displayName} averages ${signed(avg)} a night, but a typical night is ${signed(med)}. One result is carrying the whole record.`
-              : `${p.displayName} averages ${signed(avg)}, yet the typical night is ${signed(med)}. One disaster is dragging everything down.`,
-          tone: avg > med ? "win" : "loss",
-          photoUrl: p.photoUrl,
-        });
-      }
-    }
-
-    // Share of the pot: in versus out.
-    if (p.sessions >= 4 && p.potShareOut > 0) {
-      const inPct = Math.round(p.potShareIn * 100);
-      const outPct = Math.round(p.potShareOut * 100);
-      if (inPct !== outPct) {
-        out.push({
-          id: `share-${p.playerId}`,
-          kind: "fact",
-          title: "Share of the money",
-          body:
-            outPct > inPct
-              ? `${p.displayName} brings ${inPct}% of the money to the table and leaves with ${outPct}%. Everyone else is funding that.`
-              : `${p.displayName} brings ${inPct}% of the money and leaves with ${outPct}%. Thank you for your service.`,
-          tone: outPct > inPct ? "win" : "loss",
-          photoUrl: p.photoUrl,
-        });
-      }
-    }
+    // Removed: "Generous contributor", "At this rate", "One good night",
+    // "Share of the money" (all-time P/L, or derivable from it — the last
+    // three now run on the season, below) and the bare buy-in count.
 
     // Rock nights.
     if (p.rockNights.outOf >= 4) {
@@ -795,7 +663,11 @@ export function fillerCards(d: Derived, now = Date.now()): Card[] {
         kind: "stat",
         title: `${p.displayName}'s best run`,
         value: `${p.longestWinStreak} wins`,
-        subtitle: "in a row, and never since",
+        subtitle:
+          p.currentStreak.kind === "win" &&
+          p.currentStreak.length === p.longestWinStreak
+            ? "in a row, and still going"
+            : "in a row, their best ever",
         tone: "win",
         photoUrl: p.photoUrl,
       });
@@ -834,23 +706,6 @@ export function fillerCards(d: Derived, now = Date.now()): Card[] {
       });
     }
 
-    // Table size preference.
-    if (
-      p.bestTableSize &&
-      p.worstTableSize &&
-      p.bestTableSize.size !== p.worstTableSize.size &&
-      p.sessions >= 6
-    ) {
-      out.push({
-        id: `table-size-${p.playerId}`,
-        kind: "fact",
-        title: "Picky about company",
-        body: `${p.displayName} averages ${signed(Math.round(p.bestTableSize.avg))} at ${p.bestTableSize.size}-handed tables and ${signed(Math.round(p.worstTableSize.avg))} at ${p.worstTableSize.size}. Choose your invitations accordingly.`,
-        tone: "neutral",
-        photoUrl: p.photoUrl,
-      });
-    }
-
     // Times on top.
     if (p.sessions >= 5 && p.timesFirst > 0) {
       out.push({
@@ -864,125 +719,18 @@ export function fillerCards(d: Derived, now = Date.now()): Card[] {
       });
     }
 
-    // Hourly rate.
-    if (p.profitPerHour !== null && p.sessions >= 4) {
-      const perHour = Math.round(p.profitPerHour);
-      out.push({
-        id: `per-hour-${p.playerId}`,
-        kind: "stat",
-        title: `${p.displayName} earns`,
-        value: `${signed(perHour)}/hr`,
-        subtitle:
-          perHour >= 0
-            ? "Don't hand in your notice"
-            : "You could pay someone less to lose this for you",
-        tone: perHour >= 0 ? "win" : "loss",
-        photoUrl: p.photoUrl,
-      });
-    }
-
-    // Volatility, framed as a personality rather than a number.
-    if (p.sessions >= 6 && p.volatility > 0) {
-      out.push({
-        id: `swing-${p.playerId}`,
-        kind: "fact",
-        title: "Emotional range",
-        body: `A typical ${p.displayName} night lands within ${formatINR(Math.round(p.volatility))} either side of their average. Pack accordingly.`,
-        tone: "neutral",
-        photoUrl: p.photoUrl,
-      });
-    }
+    // Hourly rate now runs on the season (below). "Emotional range" was a
+    // standard deviation — the same figure removed from the stats page.
   }
 
-  // ---------- Absurd comparisons ----------
-  out.push(...comparisonCards(d));
+  // ---------- Jokes about scale ----------
+  out.push(...jokeCards(d, activeIds));
 
-  // ---------- Comparisons ----------
+  // ---------- This season ----------
+  out.push(...seasonCards(d, activeIds, now));
 
-  if (lifetime.length >= 3) {
-    const steady = [...lifetime]
-      .filter((p) => p.sessions >= 5)
-      .sort((a, b) => a.volatility - b.volatility)[0];
-    if (steady) {
-      out.push({
-        id: "most-consistent",
-        kind: "fact",
-        title: "The most predictable person here",
-        body: `${steady.displayName} swings least from night to night. Whether that's control or cowardice is for them to say.`,
-        tone: "neutral",
-        photoUrl: steady.photoUrl,
-      });
-    }
-
-    // Two players almost level all time.
-    const ranked = [...lifetime].sort(
-      (a, b) => b.totalProfitLoss - a.totalProfitLoss,
-    );
-    let closest: { a: LifetimeRow; b: LifetimeRow; gap: number } | null = null;
-    for (let i = 0; i < ranked.length - 1; i += 1) {
-      const gap = Math.abs(
-        ranked[i].totalProfitLoss - ranked[i + 1].totalProfitLoss,
-      );
-      if (closest === null || gap < closest.gap) {
-        closest = { a: ranked[i], b: ranked[i + 1], gap };
-      }
-    }
-    if (closest && closest.gap > 0 && closest.gap <= 2000) {
-      out.push({
-        id: "closest-race",
-        kind: "headToHead",
-        title: "Too close to call",
-        subtitle: `${formatINR(closest.gap)} between them, all time`,
-        data: [
-          {
-            label: closest.a.displayName,
-            value: closest.a.totalProfitLoss,
-            display: `${closest.a.totalProfitLoss > 0 ? "+" : ""}${formatINR(closest.a.totalProfitLoss)}`,
-            photoUrl: closest.a.photoUrl,
-            tone: "win",
-          },
-          {
-            label: closest.b.displayName,
-            value: closest.b.totalProfitLoss,
-            display: `${closest.b.totalProfitLoss > 0 ? "+" : ""}${formatINR(closest.b.totalProfitLoss)}`,
-            photoUrl: closest.b.photoUrl,
-            tone: "neutral",
-          },
-        ],
-      });
-    }
-  }
-
-  // ---------- Head to head ----------
-
-  if (lifetime.length >= 2) {
-    const top = lifetime[0];
-    const bottom = lifetime[lifetime.length - 1];
-    if (top.playerId !== bottom.playerId && top.totalProfitLoss > 0) {
-      out.push({
-        id: "h2h-top-bottom",
-        kind: "headToHead",
-        title: "The gap",
-        data: [
-          {
-            label: top.displayName,
-            value: top.totalProfitLoss,
-            display: `+${formatINR(top.totalProfitLoss)}`,
-            photoUrl: top.photoUrl,
-            tone: "win",
-          },
-          {
-            label: bottom.displayName,
-            value: bottom.totalProfitLoss,
-            display: formatINR(bottom.totalProfitLoss),
-            photoUrl: bottom.photoUrl,
-            tone: "loss",
-          },
-        ],
-        subtitle: `${formatINR(top.totalProfitLoss - bottom.totalProfitLoss)} between them`,
-      });
-    }
-  }
+  // ---------- Last season ----------
+  out.push(...lastSeasonCards(d));
 
   // ---------- Group facts ----------
 
@@ -1006,17 +754,7 @@ export function fillerCards(d: Derived, now = Date.now()): Card[] {
     });
   }
 
-  if (group.sessions >= 3 && group.busiestWeekday !== null) {
-    const count = group.byWeekday[group.busiestWeekday];
-    out.push({
-      id: "busiest-day",
-      kind: "fact",
-      title: "Did you know?",
-      body: `We mostly play on ${WEEKDAY[group.busiestWeekday]} — ${count} of ${group.sessions} sessions. Why is that?`,
-      tone: "neutral",
-    });
-  }
-
+  // "We mostly play on Saturdays" said what the chart below shows.
   if (group.sessions >= 3) {
     out.push({
       id: "weekday-spread",
@@ -1030,17 +768,6 @@ export function fillerCards(d: Derived, now = Date.now()): Card[] {
           tone: "gold" as const,
         }))
         .filter((x) => x.value > 0),
-    });
-  }
-
-  if (group.avgDurationMs !== null && group.sessions >= 2) {
-    out.push({
-      id: "avg-length",
-      kind: "stat",
-      title: "Average session",
-      value: hours(group.avgDurationMs),
-      subtitle: "from first buy-in to final count",
-      tone: "neutral",
     });
   }
 
@@ -1080,7 +807,7 @@ export function fillerCards(d: Derived, now = Date.now()): Card[] {
       id: "rebuy-rate",
       kind: "fact",
       title: "Discipline, measured",
-      body: `${Math.round(group.rebuyRate * 100)}% of player-nights end in at least one reload. The other ${Math.round((1 - group.rebuyRate) * 100)}% went home early.`,
+      body: `${Math.round(group.rebuyRate * 100)}% of player-nights end in at least one reload. The other ${Math.round((1 - group.rebuyRate) * 100)}% got through on a single buy-in.`,
       tone: "neutral",
     });
   }
@@ -1133,6 +860,322 @@ export function fillerCards(d: Derived, now = Date.now()): Card[] {
   return out;
 }
 
+// ============================================================
+//  Season facts — P/L is allowed here, scoped to the current season
+// ============================================================
+
+function seasonCards(d: Derived, activeIds: Set<string>, now: number): Card[] {
+  const out: Card[] = [];
+  const season = d.season;
+  const rows = season.standings.filter(
+    (p) => p.sessions > 0 && (p.isActive || activeIds.has(p.playerId)),
+  );
+
+  // How far through the season we are, for "at this pace". Projecting from
+  // the first couple of weeks would be noise, so it waits for a quarter.
+  const span = season.endsAt - season.startsAt;
+  const elapsed = Math.min(1, Math.max(0, (now - season.startsAt) / span));
+  const projectedNights =
+    elapsed >= 0.25 ? Math.round(season.sessions / elapsed) : null;
+
+  for (const p of rows) {
+    // At this pace — the season's real cadence, not an assumed twice a week.
+    if (p.sessions >= 3 && projectedNights !== null) {
+      const perNight = Math.round(p.avgProfitLoss);
+      const myNights = Math.max(
+        p.sessions,
+        Math.round(projectedNights * (p.sessions / Math.max(1, season.sessions))),
+      );
+      const projected = perNight * myNights;
+      if (perNight !== 0) {
+        out.push({
+          id: `season-pace-${p.playerId}`,
+          kind: "fact",
+          title: "At this pace",
+          body:
+            perNight > 0
+              ? `${p.displayName} averages ${signed(perNight)} a night this season. Keep that up and ${season.word} finishes around ${signed(projected)}.`
+              : `${p.displayName} averages ${signed(perNight)} a night this season. Keep that up and ${season.word} finishes around ${signed(projected)}. Sleep well.`,
+          tone: perNight > 0 ? "win" : "loss",
+          photoUrl: p.photoUrl,
+        });
+      }
+    }
+
+    // Hourly rate.
+    if (p.profitPerHour !== null && p.sessions >= 3) {
+      const perHour = Math.round(p.profitPerHour);
+      out.push({
+        id: `season-per-hour-${p.playerId}`,
+        kind: "stat",
+        title: `${p.displayName} earns, this season`,
+        value: `${signed(perHour)}/hr`,
+        subtitle:
+          perHour >= 0
+            ? "Don't hand in your notice"
+            : "You could pay someone less to lose it for you",
+        tone: perHour >= 0 ? "win" : "loss",
+        photoUrl: p.photoUrl,
+      });
+    }
+
+    // Median against mean. Only worth saying when they disagree.
+    if (p.sessions >= 4) {
+      const med = Math.round(p.medianNight);
+      const avg = Math.round(p.avgProfitLoss);
+      if (Math.abs(med - avg) >= 500) {
+        out.push({
+          id: `season-median-${p.playerId}`,
+          kind: "fact",
+          title: "One good night is doing a lot of work",
+          body:
+            avg > med
+              ? `${p.displayName} averages ${signed(avg)} a night this season, but a typical night is ${signed(med)}. One result is carrying the whole season.`
+              : `${p.displayName} averages ${signed(avg)} this season, yet the typical night is ${signed(med)}. One disaster is dragging everything down.`,
+          tone: avg > med ? "win" : "loss",
+          photoUrl: p.photoUrl,
+        });
+      }
+    }
+
+    // Share of the pot: in versus out.
+    if (p.sessions >= 3 && p.potShareOut > 0) {
+      const inPct = Math.round(p.potShareIn * 100);
+      const outPct = Math.round(p.potShareOut * 100);
+      if (inPct !== outPct) {
+        out.push({
+          id: `season-share-${p.playerId}`,
+          kind: "fact",
+          title: "Share of the money",
+          body:
+            outPct > inPct
+              ? `This season ${p.displayName} brings ${inPct}% of the money to the table and leaves with ${outPct}%. Everyone else is funding that.`
+              : `This season ${p.displayName} brings ${inPct}% of the money and leaves with ${outPct}%. Thank you for your service.`,
+          tone: outPct > inPct ? "win" : "loss",
+          photoUrl: p.photoUrl,
+        });
+      }
+    }
+  }
+
+  if (season.sessions < 2) return out;
+
+  // Two players almost level this season.
+  if (rows.length >= 3) {
+    let closest: { a: LifetimeRow; b: LifetimeRow; gap: number } | null = null;
+    for (let i = 0; i < rows.length - 1; i += 1) {
+      const gap = Math.abs(rows[i].totalProfitLoss - rows[i + 1].totalProfitLoss);
+      if (closest === null || gap < closest.gap) {
+        closest = { a: rows[i], b: rows[i + 1], gap };
+      }
+    }
+    if (closest && closest.gap > 0 && closest.gap <= 2000) {
+      out.push({
+        id: "season-closest-race",
+        kind: "headToHead",
+        title: "Too close to call",
+        subtitle: `${formatINR(closest.gap)} between them this season`,
+        data: [closest.a, closest.b].map((p, idx) => ({
+          label: p.displayName,
+          value: p.totalProfitLoss,
+          display: signed(p.totalProfitLoss),
+          photoUrl: p.photoUrl,
+          tone: idx === 0 ? ("win" as const) : ("neutral" as const),
+        })),
+      });
+    }
+  }
+
+  // Top against bottom.
+  if (rows.length >= 2) {
+    const top = rows[0];
+    const bottom = rows[rows.length - 1];
+    if (top.playerId !== bottom.playerId && top.totalProfitLoss > 0) {
+      out.push({
+        id: "season-gap",
+        kind: "headToHead",
+        title: "The gap",
+        subtitle: `${formatINR(top.totalProfitLoss - bottom.totalProfitLoss)} between them this season`,
+        data: [
+          {
+            label: top.displayName,
+            value: top.totalProfitLoss,
+            display: signed(top.totalProfitLoss),
+            photoUrl: top.photoUrl,
+            tone: "win",
+          },
+          {
+            label: bottom.displayName,
+            value: bottom.totalProfitLoss,
+            display: signed(bottom.totalProfitLoss),
+            photoUrl: bottom.photoUrl,
+            tone: bottom.totalProfitLoss < 0 ? "loss" : "neutral",
+          },
+        ],
+      });
+    }
+  }
+
+  return out;
+}
+
+// ============================================================
+//  Last season — in the mix all season, at reduced odds
+// ============================================================
+
+/** Odds of a last-season card against an ordinary one. */
+const LAST_SEASON_WEIGHT = 0.5;
+
+/** The single best performer by `score`, or null on a tie or nothing. */
+function soleBest(
+  rows: LifetimeRow[],
+  score: (p: LifetimeRow) => number,
+): LifetimeRow | null {
+  const sorted = [...rows].sort((a, b) => score(b) - score(a));
+  if (sorted.length === 0 || score(sorted[0]) <= 0) return null;
+  if (sorted.length > 1 && score(sorted[1]) === score(sorted[0])) return null;
+  return sorted[0];
+}
+
+function lastSeasonCards(d: Derived): Card[] {
+  const last = d.lastSeason;
+  if (!last || last.sessions === 0) return [];
+  const out: Card[] = [];
+  const rows = last.standings;
+  const w = LAST_SEASON_WEIGHT;
+
+  // The champion — by the championship rule, so a disqualification or a
+  // no-winner season is honoured. No card when there wasn't a single one.
+  const champ = rows.find((p) => p.playerId === last.championId);
+  if (champ) {
+    out.push({
+      id: "last-champion",
+      kind: "spotlight",
+      title: `${last.label} champion`,
+      value: champ.displayName,
+      subtitle: `${signed(champ.totalProfitLoss)} across ${champ.sessions} of ${last.sessions} nights`,
+      tone: "gold",
+      photoUrl: champ.photoUrl,
+      weight: w,
+    });
+  }
+
+  // Final top three.
+  if (rows.length >= 3) {
+    out.push({
+      id: "last-top-three",
+      kind: "leaderboard",
+      title: `How ${last.label} finished`,
+      subtitle: "Top three",
+      data: rows.slice(0, 3).map((p) => ({
+        label: p.displayName,
+        value: p.totalProfitLoss,
+        display: signed(p.totalProfitLoss),
+        photoUrl: p.photoUrl,
+        tone:
+          p.totalProfitLoss > 0 ? "win" : p.totalProfitLoss < 0 ? "loss" : "neutral",
+      })),
+      weight: w,
+    });
+  }
+
+  // Deepest pockets.
+  const spender = soleBest(rows, (p) => p.totalBuyIn);
+  if (spender) {
+    out.push({
+      id: "last-most-in",
+      kind: "spotlight",
+      title: `Most money in, ${last.label}`,
+      value: formatINR(spender.totalBuyIn),
+      subtitle: `${spender.displayName}, across ${spender.sessions} night${spender.sessions === 1 ? "" : "s"}`,
+      tone: "gold",
+      photoUrl: spender.photoUrl,
+      weight: w,
+    });
+  }
+
+  // Biggest single night.
+  const bigNight = soleBest(rows, (p) => p.biggestWin);
+  if (bigNight) {
+    out.push({
+      id: "last-biggest-night",
+      kind: "spotlight",
+      title: `Biggest night of ${last.label}`,
+      value: signed(bigNight.biggestWin),
+      subtitle: bigNight.displayName,
+      tone: "win",
+      photoUrl: bigNight.photoUrl,
+      weight: w,
+    });
+  }
+
+  // Longest winning run.
+  const runner = soleBest(rows, (p) => p.longestWinStreak);
+  if (runner && runner.longestWinStreak >= 3) {
+    out.push({
+      id: "last-win-run",
+      kind: "stat",
+      title: `Longest run of ${last.label}`,
+      value: `${runner.longestWinStreak} wins`,
+      subtitle: `in a row, by ${runner.displayName}`,
+      tone: "win",
+      photoUrl: runner.photoUrl,
+      weight: w,
+    });
+  }
+
+  // Best attendance.
+  const regular = soleBest(rows, (p) => p.sessions);
+  if (regular && last.sessions >= 4) {
+    out.push({
+      id: "last-attendance",
+      kind: "fact",
+      title:
+        regular.sessions === last.sessions
+          ? `Never missed a night of ${last.word}`
+          : `Most nights played, ${last.word}`,
+      body:
+        regular.sessions === last.sessions
+          ? `${regular.displayName} played all ${last.sessions} nights of ${last.label}. Every single one.`
+          : `${regular.displayName} played ${regular.sessions} of ${last.sessions} nights of ${last.label}. More than anyone.`,
+      tone: "neutral",
+      photoUrl: regular.photoUrl,
+      weight: w,
+    });
+  }
+
+  // Most reloads.
+  const reloader = soleBest(rows, (p) => p.totalBuyInCount - p.sessions);
+  if (reloader) {
+    const reloads = reloader.totalBuyInCount - reloader.sessions;
+    out.push({
+      id: "last-reloads",
+      kind: "stat",
+      title: `Most reloads, ${last.label}`,
+      value: String(reloads),
+      subtitle: `${reloader.displayName}. The chips call.`,
+      tone: "loss",
+      photoUrl: reloader.photoUrl,
+      weight: w,
+    });
+  }
+
+  // The season in numbers.
+  out.push({
+    id: "last-in-numbers",
+    kind: "fact",
+    title: `${last.label}, in numbers`,
+    body:
+      last.totalHours >= 1
+        ? `${last.sessions} night${last.sessions === 1 ? "" : "s"}. ${formatINR(last.totalMoney)} across the table. ${Math.round(last.totalHours)} hours of it.`
+        : `${last.sessions} night${last.sessions === 1 ? "" : "s"}. ${formatINR(last.totalMoney)} across the table.`,
+    tone: "gold",
+    weight: w,
+  });
+
+  return out;
+}
+
 /** Pick a filler card, avoiding anything shown recently. */
 export function pickFiller(
   cards: Card[],
@@ -1141,7 +1184,15 @@ export function pickFiller(
   if (cards.length === 0) return null;
   const fresh = cards.filter((c) => !recentIds.includes(c.id));
   const pool = fresh.length > 0 ? fresh : cards;
-  return pool[Math.floor(Math.random() * pool.length)];
+  // Weighted: last season's cards carry less than 1, so they turn up all
+  // season without crowding out the present.
+  const total = pool.reduce((sum, c) => sum + (c.weight ?? 1), 0);
+  let r = Math.random() * total;
+  for (const c of pool) {
+    r -= c.weight ?? 1;
+    if (r <= 0) return c;
+  }
+  return pool[pool.length - 1];
 }
 
 /**

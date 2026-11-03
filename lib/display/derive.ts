@@ -3,10 +3,14 @@ import type {
   DisplayLivePlayer,
   DisplayPayload,
 } from "@/lib/db/display";
+import type { SessionSummary } from "@/lib/db/stats";
 import {
+  computeSeasonResult,
   seasonEndLabel,
   seasonLabel,
   seasonOf,
+  seasonsWithGames,
+  sessionsInSeason,
   seasonWord,
 } from "@/lib/stats/season";
 
@@ -141,10 +145,36 @@ export interface Derived {
     word: string;
     /** "30 November" — the season's last day. */
     endsLabel: string;
+    /** Window bounds, for "at this pace" projections. */
+    startsAt: number;
+    endsAt: number;
     standings: LifetimeRow[];
     sessions: number;
     totalMoney: number;
   };
+  /**
+   * The most recent COMPLETED season with games — the same one the summary
+   * image's champion badge comes from. Null until seasons are switched on
+   * (migration 015 carries the setting) or before one has finished.
+   */
+  lastSeason: LastSeason | null;
+}
+
+export interface LastSeason {
+  /** "Monsoon 2026". */
+  label: string;
+  word: string;
+  sessions: number;
+  totalMoney: number;
+  totalHours: number;
+  /** Everyone who played it, best season P/L first. Archived included. */
+  standings: LifetimeRow[];
+  /**
+   * Decided by the championship rule, not the top of the table — so a
+   * disqualification or a no-winner season is honoured. Null when there
+   * was no champion or the title was shared.
+   */
+  championId: string | null;
 }
 
 const TILT_WINDOW_MS = 15 * 60 * 1000; // two buy-ins this close starts it
@@ -205,10 +235,13 @@ export function derive(payload: DisplayPayload, now = Date.now()): Derived {
     live: deriveLive(payload, now),
     lifetime: deriveLifetime(payload.history),
     group: deriveGroup(payload.history),
+    lastSeason: deriveLastSeason(payload, now),
     season: {
       label: seasonLabel(season),
       word: seasonWord(season.name),
       endsLabel: seasonEndLabel(season),
+      startsAt: season.startsAt,
+      endsAt: season.endsAt,
       standings: deriveLifetime(seasonHistory),
       sessions: seasonHistory.length,
       totalMoney: seasonHistory.reduce(
@@ -216,6 +249,82 @@ export function derive(payload: DisplayPayload, now = Date.now()): Derived {
         0,
       ),
     },
+  };
+}
+
+/**
+ * Just enough of a SessionSummary for the season module's pure functions,
+ * so the champion is decided by the SAME code as the host and shared pages
+ * rather than a copy that could drift.
+ */
+function toSummary(s: DisplayHistorySession): SessionSummary {
+  const startedAt = new Date(s.started_at).getTime();
+  const endedAt = s.ended_at ? new Date(s.ended_at).getTime() : null;
+  const players = s.players.map((p) => ({
+    playerId: p.player_id,
+    name: nameOf(p),
+    photoUrl: p.photo_url,
+    isActive: p.is_active !== false,
+    paysHouseFee: false,
+    totalBuyIn: p.total_buy_in,
+    chipsLeft: p.chips_left,
+    profitLoss: p.chips_left - p.total_buy_in,
+    buyInCount: p.buy_in_count,
+    buyInTimes: (p.buy_in_times ?? []).map((t) => new Date(t).getTime()),
+  }));
+  return {
+    id: s.id,
+    startedAt,
+    endedAt,
+    isBackfill: s.is_backfill === true,
+    houseFeePerPlayer: 0,
+    hostPlayerId: null,
+    players,
+    pot: players.reduce((sum, p) => sum + p.totalBuyIn, 0),
+    durationMs: endedAt !== null && endedAt > startedAt ? endedAt - startedAt : null,
+  };
+}
+
+function deriveLastSeason(
+  payload: DisplayPayload,
+  now: number,
+): LastSeason | null {
+  const startFrom = payload.seasons_start_from
+    ? new Date(payload.seasons_start_from).getTime()
+    : null;
+  // Seasons not switched on: there's no "last season" to talk about.
+  if (startFrom === null) return null;
+
+  const current = seasonOf(now);
+  const summaries = payload.history.map(toSummary);
+  const last = seasonsWithGames(summaries, startFrom).find(
+    (s) => s.startsAt < current.startsAt,
+  );
+  if (!last) return null;
+
+  const inSeason = sessionsInSeason(summaries, last, startFrom);
+  const ids = new Set(inSeason.map((s) => s.id));
+  const history = payload.history.filter((s) => ids.has(s.id));
+
+  const meta = (payload.season_meta ?? []).find((m) => m.season_id === last.id);
+  const result = computeSeasonResult(last, inSeason, {
+    excludedPlayerIds: (payload.season_exclusions ?? [])
+      .filter((e) => e.season_id === last.id)
+      .map((e) => e.player_id),
+    noWinner: meta?.no_winner,
+  });
+
+  return {
+    label: seasonLabel(last),
+    word: seasonWord(last.name),
+    sessions: inSeason.length,
+    totalMoney: inSeason.reduce((sum, s) => sum + s.pot, 0),
+    totalHours:
+      inSeason.reduce((sum, s) => sum + (s.durationMs ?? 0), 0) /
+      3600000,
+    standings: deriveLifetime(history),
+    championId:
+      result.winner && result.tied.length === 0 ? result.winner.playerId : null,
   };
 }
 

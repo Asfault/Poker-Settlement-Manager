@@ -73,6 +73,20 @@ export interface DisplayPayload {
   live: DisplayLiveSession | null;
   history: DisplayHistorySession[];
   server_time: string;
+  /**
+   * Season settings (migration 015), so the board can name last season's
+   * champion by the same rule as the host — disqualifications and
+   * no-winner seasons included. Absent before the migration runs, in which
+   * case the board simply shows no last-season cards.
+   */
+  seasons_start_from?: string | null;
+  season_meta?: {
+    season_id: string;
+    custom_name: string | null;
+    note: string | null;
+    no_winner: boolean;
+  }[];
+  season_exclusions?: { season_id: string; player_id: string }[];
 }
 
 const STORAGE_KEY = "pokeresh:display:pw";
@@ -122,6 +136,9 @@ export async function fetchDisplayPayload(
     live: payload.live ?? null,
     history: payload.history ?? [],
     server_time: payload.server_time,
+    seasons_start_from: payload.seasons_start_from ?? null,
+    season_meta: payload.season_meta ?? [],
+    season_exclusions: payload.season_exclusions ?? [],
   };
 }
 
