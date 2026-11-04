@@ -49,7 +49,7 @@ const RY = 29;
 
 // Where the pot sits on the felt.
 const POT_X = 50;
-const POT_Y = 54;
+const POT_Y = 50;
 
 /**
  * Side-plate placement, as percentages of the seat's own box.
@@ -60,7 +60,7 @@ const POT_Y = 54;
  * edge of the screen on the outermost seats.
  */
 const SIDE_PLATE_Y = 72;
-const SIDE_PLATE_INSET = 42;
+const SIDE_PLATE_INSET = 50;
 
 function layout(rows: LiveRow[]): Seat[] {
   const n = rows.length;
