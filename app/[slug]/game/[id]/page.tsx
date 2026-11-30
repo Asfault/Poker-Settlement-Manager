@@ -6,6 +6,7 @@ import { useSharedStats } from "@/lib/db/useSharedStats";
 import GameSummaryView from "@/components/stats/GameSummaryView";
 import SharedFrame from "@/components/stats/SharedFrame";
 import Card from "@/components/Card";
+import { useSeasonParam, withSeason } from "@/lib/useSeasonParam";
 
 /**
  * One night's summary on the public shared link.
@@ -17,20 +18,22 @@ export default function SharedGamePage() {
   const params = useParams<{ slug: string; id: string }>();
   const slug = params?.slug ?? "";
   const sessionId = params?.id ?? "";
-  const shared = useSharedStats(slug);
+  const season = useSeasonParam();
+  const shared = useSharedStats(slug, season);
+  const gamesHref = withSeason(`/${slug}/games`, shared.pastSeasonId);
 
   const session = shared.sessions.find((s) => s.id === sessionId);
 
   return (
     <SharedFrame state={shared.state} onUnlock={shared.unlock}>
       {session ? (
-        <GameSummaryView session={session} backHref={`/${slug}/games`} />
+        <GameSummaryView session={session} backHref={gamesHref} />
       ) : (
         <Card className="p-8 text-center">
           <p className="text-white/50 text-sm mb-4">
             That game isn&apos;t in this season.
           </p>
-          <Link href={`/${slug}/games`} className="text-gold-400 text-sm">
+          <Link href={gamesHref} className="text-gold-400 text-sm">
             Back to game history
           </Link>
         </Card>

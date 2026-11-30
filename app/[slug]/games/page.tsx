@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSharedStats } from "@/lib/db/useSharedStats";
 import GameHistoryList from "@/components/stats/GameHistoryList";
 import SharedFrame from "@/components/stats/SharedFrame";
+import { useSeasonParam, withSeason } from "@/lib/useSeasonParam";
 
 /**
  * Every night of the current season. Scoped like the rest of the shared
@@ -14,12 +15,14 @@ import SharedFrame from "@/components/stats/SharedFrame";
 export default function SharedGamesPage() {
   const params = useParams<{ slug: string }>();
   const slug = params?.slug ?? "";
-  const shared = useSharedStats(slug);
+  const season = useSeasonParam();
+  const shared = useSharedStats(slug, season);
+  const past = shared.pastSeasonId;
 
   return (
     <SharedFrame state={shared.state} onUnlock={shared.unlock}>
       <Link
-        href={`/${slug}`}
+        href={withSeason(`/${slug}`, past)}
         className="text-white/40 hover:text-white text-sm inline-flex items-center min-h-[44px]"
       >
         ← Stats
@@ -36,7 +39,7 @@ export default function SharedGamesPage() {
 
       <GameHistoryList
         sessions={shared.sessions}
-        gameHref={(id) => `/${slug}/game/${id}`}
+        gameHref={(id) => withSeason(`/${slug}/game/${id}`, past)}
       />
     </SharedFrame>
   );

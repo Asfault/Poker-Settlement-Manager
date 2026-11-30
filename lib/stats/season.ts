@@ -136,13 +136,13 @@ export function seasonGreeting(
 
   if (phase === "opening") {
     const subtitles: Record<SeasonName, string> = {
-      winter: "Long nights, short tempers, and nobody down a rupee yet.",
+      winter: "Hibernation is cancelled. Bring your buy-in.",
       summer: "Too hot to fold. Nobody has lost anything so far.",
       monsoon: "Nobody's going home early. Everyone still level.",
       autumn: "New season, clean slate, same mistakes ahead.",
     };
     return {
-      title: `Welcome to ${word}`,
+      title: `Welcome to ${word} Season`,
       subtitle: subtitles[season.name],
     };
   }

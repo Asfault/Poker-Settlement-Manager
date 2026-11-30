@@ -2,31 +2,42 @@
 
 import type { HallOfFameEntry } from "@/lib/stats/season";
 import { SEASON_ACCENT } from "@/lib/stats/season";
+import Link from "next/link";
 import { formatINR } from "@/lib/format";
 import Card from "@/components/Card";
 import PlayerAvatar from "@/components/host/PlayerAvatar";
 
 /**
- * Past seasons and their champions.
+ * The previous season's winner, with a way into that season's results.
+ *
+ * Was a full hall of fame; cut to the one most recent season (December
+ * 2026) because with only a couple of seasons played a "hall" looked thin.
+ * `entries` is still the whole list, newest first, so going back to a hall
+ * is just dropping the slice.
  *
  * Sits high on the shared page rather than at the bottom: in the first week
  * of a season there's almost nothing else to show, and an empty page reads
- * as broken. This is what fills it.
+ * as broken. This is what fills it — and the results link is the one thing
+ * on day one worth tapping.
  *
  * A season with no champion still appears — a thin season recorded honestly
  * is more interesting than a gap.
  */
 export default function HallOfFame({
-  entries,
+  entries: all,
+  resultsHref,
 }: {
   entries: HallOfFameEntry[];
+  /** Where that season's full results live. Omitted = no link. */
+  resultsHref?: (seasonId: string) => string;
 }) {
-  if (entries.length === 0) return null;
+  if (all.length === 0) return null;
+  const entries = all.slice(0, 1);
 
   return (
     <>
       <h2 className="text-sm uppercase tracking-wide text-white/50 mb-2">
-        Hall of fame
+        Previous season winner
       </h2>
       <div className="flex flex-col gap-2 mb-5">
         {entries.map((e) => {
@@ -79,6 +90,18 @@ export default function HallOfFame({
 
               {e.note && (
                 <p className="text-white/45 text-xs mt-2.5 pl-4">{e.note}</p>
+              )}
+
+              {resultsHref && (
+                <Link
+                  href={resultsHref(e.season.id)}
+                  className="flex items-center justify-between gap-3 mt-3 pt-3 min-h-[44px] border-t border-white/5 text-sm"
+                >
+                  <span className="text-white/70">
+                    See the full {e.label} results
+                  </span>
+                  <span className="text-white/25 shrink-0">→</span>
+                </Link>
               )}
             </Card>
           );

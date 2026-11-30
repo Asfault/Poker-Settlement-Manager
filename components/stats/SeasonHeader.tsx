@@ -4,11 +4,9 @@ import type { SeasonResult } from "@/lib/stats/season";
 import {
   MIN_ATTENDANCE,
   SEASON_ACCENT,
-  seasonEndLabel,
   seasonGreeting,
   seasonPhase,
   seasonRangeLabel,
-  seasonWord,
 } from "@/lib/stats/season";
 import { formatINR } from "@/lib/format";
 import Card from "@/components/Card";
@@ -100,8 +98,11 @@ export default function SeasonHeader({
               {label}
             </h3>
             <p className="text-white/40 text-xs mt-0.5">
-              {seasonRangeLabel(result.season)} · {gameCount} night
-              {gameCount === 1 ? "" : "s"}
+              {/* Night count only once there is one — "0 nights" on day
+                  one just reads as empty. */}
+              {seasonRangeLabel(result.season)}
+              {gameCount > 0 &&
+                ` · ${gameCount} night${gameCount === 1 ? "" : "s"}`}
             </p>
           </div>
         </div>
@@ -151,7 +152,8 @@ export default function SeasonHeader({
 
       {/* What's being played for. Shared page only, and dropped once the
           season is over — by then the champion block above says who took
-          it, and "gets a trophy" in the past tense reads oddly. The
+          it, and "gets a trophy" in the past tense reads oddly. No end
+          date here — the date range is already at the top of the card. The
           attendance figure comes from MIN_ATTENDANCE so the copy can't
           drift from the rule that actually decides the award. */}
       {welcome && phase !== "finished" && (
@@ -163,11 +165,7 @@ export default function SeasonHeader({
           picture of everyone bowing down in front of them. The winner also
           eats free at every game next season. Players need at least{" "}
           {Math.round(MIN_ATTENDANCE * 100)}% attendance to compete for the
-          Season Championship.{" "}
-          <span className="text-white/45">
-            {seasonWord(result.season.name)} ends{" "}
-            {seasonEndLabel(result.season)}.
-          </span>
+          Season Championship.
         </p>
       )}
       </div>
