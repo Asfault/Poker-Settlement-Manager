@@ -13,3 +13,6 @@ coverage/
 CLAUDE.md
 Claude outputs/
 .github-token
+
+# TypeScript build cache
+*.tsbuildinfo
