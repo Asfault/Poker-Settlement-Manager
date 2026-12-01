@@ -40,11 +40,40 @@ function splitRemainder(total, count) {
   return amount % count;
 }
 
+
+function applyCover(base, coveredId, recipientIds, spread) {
+  const amount = base.find((s) => s.playerId === coveredId)?.amount ?? 0;
+  const recipients = [...new Set(recipientIds)].filter((id) => id !== coveredId);
+  if (amount <= 0 || recipients.length === 0) {
+    return { shares: base, cover: null, leftover: 0 };
+  }
+  const each = Math.floor(amount / recipients.length);
+  const map = new Map();
+  for (const s of base) if (s.playerId !== coveredId) map.set(s.playerId, s.amount);
+  if (each > 0) {
+    for (const id of recipients) map.set(id, (map.get(id) ?? 0) + each);
+  }
+  return {
+    shares: [...map.entries()].map(([playerId, a]) => ({ playerId, amount: a })),
+    cover: { playerId: coveredId, amount, each, spread },
+    leftover: amount - each * (each > 0 ? recipients.length : 0),
+  };
+}
+
+function removeCover(shares, cover) {
+  const out = shares
+    .map((s) => ({ playerId: s.playerId, amount: s.amount - cover.each }))
+    .filter((s) => s.amount > 0);
+  out.push({ playerId: cover.playerId, amount: cover.amount });
+  return out;
+}
+
 function expensesInvolving(expenses, playerId) {
   return expenses.filter(
     (e) =>
       e.payerPlayerId === playerId ||
-      e.shares.some((s) => s.playerId === playerId),
+      e.shares.some((s) => s.playerId === playerId) ||
+      e.cover?.playerId === playerId,
   );
 }
 
@@ -361,6 +390,59 @@ console.log("\nNo expenses at all");
     without.map((r) => r.net),
   );
   check("and leaves net as pure poker", without[0].net, 1000);
+}
+
+
+console.log("\nSomeone eats free");
+{
+  // The pizza: ₹2,000, Hari pays, split by Hari, Ram, Kula and Dinesh.
+  // Ram eats free; 8 at the table.
+  const table = ["hari", "ram", "kula", "dinesh", "dh", "vikram", "arjun", "sanjay"];
+  const base = splitEqually(2000, ["hari", "ram", "kula", "dinesh"]);
+  const t = applyCover(base, "ram", table, "table");
+  const amt = (id) => t.shares.find((s) => s.playerId === id)?.amount ?? 0;
+  check("the covered person owes nothing", amt("ram"), 0);
+  check("and has no share at all", t.shares.some((s) => s.playerId === "ram"), false);
+  check("their ₹500 is spread over the other 7, rounded down", t.cover.each, 71);
+  check("people who ate pay their share plus the spread", [amt("hari"), amt("kula"), amt("dinesh")], [571, 571, 571]);
+  check("people who didn't eat pay just the spread", [amt("dh"), amt("vikram"), amt("arjun"), amt("sanjay")], [71, 71, 71, 71]);
+  check("the payer absorbs the odd rupees", t.leftover, 3);
+  const exp = [{ payerPlayerId: "hari", shares: t.shares, cover: t.cover }];
+  check("the payer is credited exactly the shares", expenseTotal(exp[0]), 1997);
+  check("the ledger still sums to zero", sumBalances(exp), 0);
+  check("the covered person's balance is zero", bal(exp, "ram"), 0);
+
+  const o = applyCover(base, "ram", base.map((s) => s.playerId), "sharers");
+  const oa = (id) => o.shares.find((s) => s.playerId === id)?.amount ?? 0;
+  check("only-those-who-ordered spreads over the 3 others", o.cover.each, 166);
+  check("and charges nobody who didn't order", o.shares.length, 3);
+  check("each orderer pays 500 + 166", [oa("hari"), oa("kula"), oa("dinesh")], [666, 666, 666]);
+  check("leftover 2 goes to the payer", o.leftover, 2);
+
+  check("removing the cover restores what people ordered",
+    removeCover(t.shares, t.cover).sort((a, b) => a.playerId.localeCompare(b.playerId)),
+    [...base].sort((a, b) => a.playerId.localeCompare(b.playerId)));
+  check("and for only-those-who-ordered too",
+    removeCover(o.shares, o.cover).sort((a, b) => a.playerId.localeCompare(b.playerId)),
+    [...base].sort((a, b) => a.playerId.localeCompare(b.playerId)));
+
+  const none = applyCover(base, "vikram", table, "table");
+  check("covering someone with no share changes nothing", none.shares, base);
+  check("and records no cover", none.cover, null);
+
+  const tiny = applyCover([share("ram", 5), share("hari", 5)], "ram", table, "table");
+  check("a cover under ₹1 per person spreads nothing", tiny.cover.each, 0);
+  check("the payer absorbs all of it", tiny.leftover, 5);
+  check("removing a ₹0-each cover still restores it",
+    removeCover(tiny.shares, tiny.cover).sort((a, b) => a.playerId.localeCompare(b.playerId)),
+    [share("hari", 5), share("ram", 5)]);
+
+  const self = applyCover(base, "hari", table, "table");
+  check("the payer can eat free: no share of their own",
+    self.shares.some((s) => s.playerId === "hari"), false);
+  check("and is still owed everyone else's shares",
+    expenseTotal({ payerPlayerId: "hari", shares: self.shares }), 1997);
+  check("blocks removing the person who ate free", expensesInvolving(exp, "ram").length, 1);
 }
 
 console.log(`\n${pass} passed, ${fail} failed.\n`);

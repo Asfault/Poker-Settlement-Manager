@@ -1,7 +1,11 @@
 "use client";
 
 import { supabase } from "@/lib/supabase";
-import type { ExpenseShare, SessionExpense } from "@/lib/expenses";
+import type {
+  ExpenseCover,
+  ExpenseShare,
+  SessionExpense,
+} from "@/lib/expenses";
 
 /**
  * Session expenses. Host-only, like every other table here — expenses never
@@ -21,7 +25,32 @@ interface RawExpense {
   label: string;
   payer_player_id: string;
   created_at: string;
+  // Migration 016. Null on every expense with no cover.
+  covered_player_id?: string | null;
+  covered_amount?: number | null;
+  cover_each?: number | null;
+  cover_spread?: "table" | "sharers" | null;
   session_expense_shares: RawShare[] | null;
+}
+
+function mapCover(raw: RawExpense): ExpenseCover | null {
+  if (!raw.covered_player_id || !raw.covered_amount) return null;
+  return {
+    playerId: raw.covered_player_id,
+    amount: raw.covered_amount,
+    each: raw.cover_each ?? 0,
+    spread: raw.cover_spread ?? "table",
+  };
+}
+
+/** The four cover columns, all null when there's no cover. */
+function coverColumns(cover: ExpenseCover | null | undefined) {
+  return {
+    covered_player_id: cover?.playerId ?? null,
+    covered_amount: cover ? Math.round(cover.amount) : null,
+    cover_each: cover ? Math.round(cover.each) : null,
+    cover_spread: cover?.spread ?? null,
+  };
 }
 
 function mapExpense(raw: RawExpense): SessionExpense {
@@ -33,6 +62,7 @@ function mapExpense(raw: RawExpense): SessionExpense {
       playerId: s.player_id,
       amount: s.amount,
     })),
+    cover: mapCover(raw),
   };
 }
 
@@ -53,6 +83,7 @@ export async function createExpense(input: {
   label: string;
   payerPlayerId: string;
   shares: ExpenseShare[];
+  cover?: ExpenseCover | null;
 }): Promise<string> {
   const shares = input.shares.filter((s) => s.amount > 0);
   if (shares.length === 0) {
@@ -65,6 +96,7 @@ export async function createExpense(input: {
       session_id: input.sessionId,
       label: input.label.trim() || "Expense",
       payer_player_id: input.payerPlayerId,
+      ...coverColumns(input.cover),
     })
     .select()
     .single();
@@ -95,6 +127,7 @@ export async function updateExpense(input: {
   label: string;
   payerPlayerId: string;
   shares: ExpenseShare[];
+  cover?: ExpenseCover | null;
 }): Promise<void> {
   const shares = input.shares.filter((s) => s.amount > 0);
   if (shares.length === 0) {
@@ -106,6 +139,7 @@ export async function updateExpense(input: {
     .update({
       label: input.label.trim() || "Expense",
       payer_player_id: input.payerPlayerId,
+      ...coverColumns(input.cover),
     })
     .eq("id", input.expenseId);
   if (error) throw error;

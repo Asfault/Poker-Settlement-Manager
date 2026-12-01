@@ -542,6 +542,7 @@ export default function HostLiveSession({
                       <span className="block text-white/40 text-xs truncate">
                         {nameFor(e.payerPlayerId)} paid · {e.shares.length}{" "}
                         {e.shares.length === 1 ? "person" : "people"}
+                        {e.cover && ` · ${nameFor(e.cover.playerId)} eats free`}
                       </span>
                     </button>
                     <span className="tabular-nums text-sm text-white/70 shrink-0">

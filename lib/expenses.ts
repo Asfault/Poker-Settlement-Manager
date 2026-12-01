@@ -19,11 +19,35 @@ export interface ExpenseShare {
   amount: number;
 }
 
+/**
+ * "Someone eats free" (December 2026). One person's share of an expense is
+ * covered by the table: their share becomes ₹0 and the amount is spread
+ * equally over everyone else — the whole table, or only the people who
+ * ordered. Chosen by the host per expense with a button; nothing decides it
+ * automatically (it's the season champion's perk, but the app never applies
+ * it on its own).
+ *
+ * The spread is baked into the shares when the expense is saved, so an
+ * expense is still just its list of shares and the ledger stays zero-sum by
+ * construction. This record exists only to explain those shares and to let
+ * the sheet reopen with the cover still applied.
+ */
+export interface ExpenseCover {
+  /** Who ate free. Has no share on the expense. */
+  playerId: string;
+  /** Their share before it was covered. */
+  amount: number;
+  /** What was added to each other share. Leftover rupees go to the payer. */
+  each: number;
+  spread: "table" | "sharers";
+}
+
 export interface SessionExpense {
   id: string;
   label: string;
   payerPlayerId: string;
   shares: ExpenseShare[];
+  cover?: ExpenseCover | null;
 }
 
 /** What one expense is worth to its payer: the sum of everyone's shares. */
@@ -111,6 +135,56 @@ export function splitRemainder(total: number, count: number): number {
 }
 
 /**
+ * Cover one person's share: drop it and spread it equally over `recipientIds`
+ * (everyone at the table, or everyone in the split), adding a share for any
+ * recipient who had none.
+ *
+ * Rounds down like `splitEqually`; the leftover is simply not charged, which
+ * is how the payer absorbs it. A cover worth less than one rupee per
+ * recipient spreads nothing and the payer absorbs all of it.
+ *
+ * Returns the base shares unchanged when that person has no share.
+ */
+export function applyCover(
+  base: ExpenseShare[],
+  coveredId: string,
+  recipientIds: string[],
+  spread: ExpenseCover["spread"],
+): { shares: ExpenseShare[]; cover: ExpenseCover | null; leftover: number } {
+  const amount = base.find((s) => s.playerId === coveredId)?.amount ?? 0;
+  const recipients = [...new Set(recipientIds)].filter((id) => id !== coveredId);
+  if (amount <= 0 || recipients.length === 0) {
+    return { shares: base, cover: null, leftover: 0 };
+  }
+  const each = Math.floor(amount / recipients.length);
+  const map = new Map<string, number>();
+  for (const s of base) if (s.playerId !== coveredId) map.set(s.playerId, s.amount);
+  if (each > 0) {
+    for (const id of recipients) map.set(id, (map.get(id) ?? 0) + each);
+  }
+  return {
+    shares: [...map.entries()].map(([playerId, a]) => ({ playerId, amount: a })),
+    cover: { playerId: coveredId, amount, each, spread },
+    leftover: amount - each * (each > 0 ? recipients.length : 0),
+  };
+}
+
+/**
+ * Undo `applyCover` — the shares as they were before the cover, so the sheet
+ * can reopen an expense for editing and re-apply it to new amounts.
+ */
+export function removeCover(
+  shares: ExpenseShare[],
+  cover: ExpenseCover,
+): ExpenseShare[] {
+  const out = shares
+    .map((s) => ({ playerId: s.playerId, amount: s.amount - cover.each }))
+    .filter((s) => s.amount > 0);
+  out.push({ playerId: cover.playerId, amount: cover.amount });
+  return out;
+}
+
+/**
  * Expenses a player is named in, either as payer or as someone splitting it.
  * Used to block removing them from the session — dropping their share would
  * quietly unbalance the ledger.
@@ -122,6 +196,9 @@ export function expensesInvolving(
   return expenses.filter(
     (e) =>
       e.payerPlayerId === playerId ||
-      e.shares.some((s) => s.playerId === playerId),
+      e.shares.some((s) => s.playerId === playerId) ||
+      // The person who ate free has no share, but the expense still names
+      // them — removing them would leave it explaining a cover for nobody.
+      e.cover?.playerId === playerId,
   );
 }

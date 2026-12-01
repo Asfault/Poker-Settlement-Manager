@@ -2,8 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { DbSessionPlayer } from "@/lib/db/sessions";
-import type { ExpenseShare, SessionExpense } from "@/lib/expenses";
-import { splitEqually, splitRemainder } from "@/lib/expenses";
+import type {
+  ExpenseCover,
+  ExpenseShare,
+  SessionExpense,
+} from "@/lib/expenses";
+import {
+  applyCover,
+  removeCover,
+  splitEqually,
+  splitRemainder,
+} from "@/lib/expenses";
 import { formatINR } from "@/lib/format";
 import Button from "@/components/Button";
 import PlayerAvatar from "./PlayerAvatar";
@@ -20,6 +29,12 @@ import PlayerAvatar from "./PlayerAvatar";
  *
  * The payer needn't be splitting it — Hari can order for Ram and Kula and be
  * owed the lot.
+ *
+ * "Someone eats free?" at the bottom covers one person's share: it's spread
+ * over the whole table (default) or only the people who ordered. The host
+ * picks who, every time — nothing is applied automatically. The amounts
+ * typed above are always what people ORDERED; the cover is layered on top,
+ * so changing an amount or who's in re-spreads it.
  */
 export default function ExpenseSheet({
   players,
@@ -35,9 +50,17 @@ export default function ExpenseSheet({
     label: string;
     payerPlayerId: string;
     shares: ExpenseShare[];
+    cover: ExpenseCover | null;
   }) => Promise<void>;
   onClose: () => void;
 }) {
+  // Reopening a covered expense: start from what people ordered, then
+  // re-apply the cover, so edits re-spread it rather than stacking on it.
+  const existingBase: ExpenseShare[] = existing
+    ? existing.cover
+      ? removeCover(existing.shares, existing.cover)
+      : existing.shares
+    : [];
   const [label, setLabel] = useState(existing?.label ?? "");
   const [payerId, setPayerId] = useState(
     existing?.payerPlayerId ?? defaultPayerId ?? players[0]?.player_id ?? "",
@@ -49,13 +72,20 @@ export default function ExpenseSheet({
   // Nobody is selected for a new expense — picking the two or three people
   // who actually ordered is quicker than deselecting the four who didn't.
   const [selected, setSelected] = useState<Set<string>>(
-    () => new Set(existing ? existing.shares.map((s) => s.playerId) : []),
+    () => new Set(existingBase.map((s) => s.playerId)),
   );
   const [amounts, setAmounts] = useState<Record<string, string>>(() => {
     const out: Record<string, string> = {};
-    for (const s of existing?.shares ?? []) out[s.playerId] = String(s.amount);
+    for (const s of existingBase) out[s.playerId] = String(s.amount);
     return out;
   });
+  const [coverPicking, setCoverPicking] = useState(false);
+  const [coveredId, setCoveredId] = useState<string | null>(
+    existing?.cover?.playerId ?? null,
+  );
+  const [spread, setSpread] = useState<ExpenseCover["spread"]>(
+    existing?.cover?.spread ?? "table",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,7 +109,8 @@ export default function ExpenseSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
-  const shares: ExpenseShare[] = useMemo(() => {
+  // What people ordered, before anyone eats free.
+  const baseShares: ExpenseShare[] = useMemo(() => {
     if (mode === "equal") {
       const parsed = Number(total);
       if (!Number.isFinite(parsed) || parsed <= 0) return [];
@@ -93,9 +124,25 @@ export default function ExpenseSheet({
       .filter((s) => Number.isFinite(s.amount) && s.amount > 0);
   }, [mode, total, selected, amounts, players]);
 
+  // The cover, layered on top. Null when nobody's picked, or the person
+  // picked no longer has a share (deselected, amount cleared).
+  const covered = useMemo(() => {
+    if (!coveredId) return { shares: baseShares, cover: null, leftover: 0 };
+    const recipients =
+      spread === "table"
+        ? players.map((p) => p.player_id)
+        : baseShares.map((s) => s.playerId);
+    return applyCover(baseShares, coveredId, recipients, spread);
+  }, [baseShares, coveredId, spread, players]);
+  const shares = covered.shares;
+  const cover = covered.cover;
+
   const sum = shares.reduce((s, x) => s + x.amount, 0);
   const absorbed =
-    mode === "equal" ? splitRemainder(Number(total) || 0, selected.size) : 0;
+    (mode === "equal" ? splitRemainder(Number(total) || 0, selected.size) : 0) +
+    covered.leftover;
+  const nameOf = (id: string) =>
+    players.find((p) => p.player_id === id)?.display_name ?? "Someone";
   const payerName =
     players.find((p) => p.player_id === payerId)?.display_name ?? "";
   const canSave = !busy && shares.length > 0 && payerId !== "";
@@ -113,7 +160,7 @@ export default function ExpenseSheet({
     setBusy(true);
     setError(null);
     try {
-      await onSave({ label, payerPlayerId: payerId, shares });
+      await onSave({ label, payerPlayerId: payerId, shares, cover });
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save");
@@ -222,6 +269,7 @@ export default function ExpenseSheet({
                 {players.map((p) => {
                   const on = selected.has(p.player_id);
                   const share = shares.find((s) => s.playerId === p.player_id);
+                  const free = cover?.playerId === p.player_id;
                   return (
                     <button
                       key={p.player_id}
@@ -242,7 +290,15 @@ export default function ExpenseSheet({
                         {p.display_name}
                       </span>
                       <span className="tabular-nums text-sm text-white/70">
-                        {share ? formatINR(share.amount) : "—"}
+                        {free ? (
+                          <span className="text-gold-400 text-xs font-semibold tracking-wide">
+                            EATS FREE
+                          </span>
+                        ) : share ? (
+                          formatINR(share.amount)
+                        ) : (
+                          "—"
+                        )}
                       </span>
                     </button>
                   );
@@ -253,7 +309,7 @@ export default function ExpenseSheet({
         ) : (
           <div className="mb-2">
             <span className="text-white/45 text-xs">
-              What each person owes {payerName || "the payer"}
+              What each person ordered
             </span>
             <div className="flex flex-col gap-1.5 mt-1.5">
               {players.map((p) => (
@@ -268,6 +324,11 @@ export default function ExpenseSheet({
                   />
                   <span className="flex-1 min-w-0 truncate text-sm">
                     {p.display_name}
+                    {cover?.playerId === p.player_id && (
+                      <span className="ml-2 text-gold-400 text-[10px] font-semibold tracking-wide">
+                        EATS FREE
+                      </span>
+                    )}
                   </span>
                   <input
                     type="number"
@@ -285,6 +346,98 @@ export default function ExpenseSheet({
                 </div>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* Someone eats free. The host chooses, every time. */}
+        {baseShares.length > 0 && (
+          <div className="mt-4 rounded-xl border border-gold-500/25 bg-gold-500/[0.04] p-3">
+            {cover ? (
+              <>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-sm">
+                    <span className="font-semibold text-gold-400">
+                      {nameOf(cover.playerId)} eats free.
+                    </span>{" "}
+                    <span className="text-white/60">
+                      Their {formatINR(cover.amount)} is split across:
+                    </span>
+                  </p>
+                  <button
+                    onClick={() => {
+                      setCoveredId(null);
+                      setCoverPicking(false);
+                    }}
+                    className="text-white/40 hover:text-white text-xs shrink-0 min-h-[32px] px-1"
+                  >
+                    Remove
+                  </button>
+                </div>
+                <div className="flex gap-1 mt-2 p-1 bg-felt-900 rounded-xl">
+                  {(["table", "sharers"] as const).map((m) => {
+                    const n =
+                      m === "table" ? players.length - 1 : baseShares.length - 1;
+                    return (
+                      <button
+                        key={m}
+                        onClick={() => setSpread(m)}
+                        aria-pressed={spread === m}
+                        disabled={n === 0}
+                        className={`flex-1 min-h-[38px] rounded-lg text-xs transition-colors ${
+                          spread === m
+                            ? "bg-white/10 text-white font-semibold"
+                            : "text-white/50"
+                        } disabled:opacity-30`}
+                      >
+                        {m === "table"
+                          ? `Everyone at the table · ${n}`
+                          : `Only those who ordered · ${n}`}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-white/45 text-xs mt-2">
+                  {cover.each > 0
+                    ? `${formatINR(cover.each)} extra each`
+                    : "Too small to split — the payer covers it"}
+                </p>
+              </>
+            ) : coverPicking ? (
+              <>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-white/60 text-xs">
+                    Whose share does the table cover?
+                  </span>
+                  <button
+                    onClick={() => setCoverPicking(false)}
+                    className="text-white/40 hover:text-white text-xs min-h-[32px] px-1"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {baseShares.map((x) => (
+                    <button
+                      key={x.playerId}
+                      onClick={() => {
+                        setCoveredId(x.playerId);
+                        setCoverPicking(false);
+                      }}
+                      className="px-3 min-h-[38px] rounded-xl text-sm border border-white/10 text-white/70 hover:text-white hover:border-white/25"
+                    >
+                      {nameOf(x.playerId)}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <button
+                onClick={() => setCoverPicking(true)}
+                className="w-full min-h-[40px] text-sm text-gold-400 font-semibold"
+              >
+                Someone eats free?
+              </button>
+            )}
           </div>
         )}
 

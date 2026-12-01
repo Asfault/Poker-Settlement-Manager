@@ -433,6 +433,25 @@ export default function HostResults({
                 {formatINR(expenseGrandTotal)} in all. Settlements run on Net,
                 so a payment may go to someone other than whoever bought the
                 food.
+                {expenses
+                  .filter((e) => e.cover)
+                  .map((e) => {
+                    const who =
+                      players.find((p) => p.player_id === e.cover!.playerId)
+                        ?.display_name ?? "Someone";
+                    return (
+                      <span key={e.id} className="block mt-1.5">
+                        {who} ate free on {e.label.trim() || "an expense"} —
+                        their {formatINR(e.cover!.amount)} was split{" "}
+                        {e.cover!.spread === "table"
+                          ? "across the table"
+                          : "between the others who ordered"}
+                        {e.cover!.each > 0 &&
+                          `, ${formatINR(e.cover!.each)} each`}
+                        .
+                      </span>
+                    );
+                  })}
               </p>
             )}
           </Card>
