@@ -9,7 +9,7 @@ import Button from "./Button";
 import Card from "./Card";
 import ConfirmDialog from "./ConfirmDialog";
 
-const QUICK_AMOUNTS = [1000, 2000, 4000, 5000];
+const QUICK_AMOUNTS = [1000, 2500, 5000, 10000];
 
 export default function LiveSessionScreen({
   session,
@@ -244,7 +244,9 @@ export default function LiveSessionScreen({
                       variant="secondary"
                       size="sm"
                       onClick={() => addBuyIn(p.id, amt)}
-                      className="!py-2"
+                      // Tight side padding so "+₹10,000" fits a quarter of
+                      // a phone-width card without wrapping.
+                      className="!py-2 !px-1 whitespace-nowrap"
                     >
                       +{formatINR(amt)}
                     </Button>
