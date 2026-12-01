@@ -31,6 +31,12 @@ interface SummaryCardProps {
   championPlayerId?: string | null;
   /** The season they won, e.g. "AUTUMN 26". Rendered as "AUTUMN 26 CHAMP". */
   championLabel?: string | null;
+  /**
+   * Host games only. Turns on the seasonal theme and the season tab. The
+   * public app's games belong to no season, so they always get the
+   * original green card (December 2026).
+   */
+  seasonal?: boolean;
   /** Unused — kept for API compatibility. */
   biggestWinner?: PlayerResult | null;
 }
@@ -48,9 +54,9 @@ const GOLD = "#ffd95a";
  * top-left chips.
  *
  * Picked from the date the game STARTED, like the date line, so a Winter
- * night gets the Winter card automatically — public-mode games included,
- * since they have dates too. Other seasons are undecided and fall back to
- * FELT.
+ * night gets the Winter card automatically. Host games only (`seasonal`):
+ * public-mode games belong to no season and always get FELT. Other seasons
+ * are undecided and fall back to FELT too.
  */
 interface CardTheme {
   panel: string;
@@ -68,6 +74,11 @@ interface CardTheme {
   dateColor: string;
   watermark: string;
   corner: "chips" | "coffee";
+  /**
+   * The label on the silver tab across the top of the title box, or null
+   * for no tab. Only seasonal themes have one.
+   */
+  tab: string | null;
 }
 
 const FELT: CardTheme = {
@@ -89,6 +100,7 @@ const FELT: CardTheme = {
   dateColor: GOLD,
   watermark: "rgba(255, 217, 90, 0.7)",
   corner: "chips",
+  tab: null,
 };
 
 const WINTER: CardTheme = {
@@ -111,6 +123,7 @@ const WINTER: CardTheme = {
   dateColor: "#dbe8f4",
   watermark: "rgba(219, 232, 244, 0.7)",
   corner: "coffee",
+  tab: "WINTER SEASON",
 };
 
 function themeFor(startedAt: number): CardTheme {
@@ -493,6 +506,7 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
       buyInsByPlayer,
       championPlayerId,
       championLabel,
+      seasonal = false,
     },
     ref,
   ) {
@@ -502,7 +516,7 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
       [...results]
         .filter((r) => r.profitLoss > 0)
         .sort((a, b) => b.profitLoss - a.profitLoss)[0] ?? null;
-    const theme = themeFor(startedAt);
+    const theme = seasonal ? themeFor(startedAt) : FELT;
     const pressure = Math.max(playerCount - 8, settlementCount - 8, 0);
     const outerPadding = clamp(42 - pressure * 4, 32, 42);
     const gap = clamp(18 - pressure * 2, 14, 18);
@@ -625,6 +639,33 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
             marginRight: pressure > 0 ? 126 : 150,
           }}
         >
+          {/* Season tab, straddling the box's top edge so it takes no
+              height — every row below is laid out against fixed sizes. */}
+          {theme.tab && (
+            <div
+              style={{
+                position: "absolute",
+                top: -19,
+                left: "50%",
+                transform: "translateX(-50%)",
+                height: 36,
+                padding: "0 22px",
+                borderRadius: 18,
+                background: "linear-gradient(180deg, #f2f7fc, #b9c8d8)",
+                border: "2px solid rgba(255, 255, 255, 0.7)",
+                boxShadow: "0 4px 10px rgba(0, 0, 0, 0.4)",
+                color: "#0c2340",
+                fontSize: 20,
+                fontWeight: 900,
+                letterSpacing: "0.22em",
+                lineHeight: "32px",
+                whiteSpace: "nowrap",
+                textShadow: "none",
+              }}
+            >
+              {theme.tab}
+            </div>
+          )}
           <div
             style={{
               fontSize: titleFont,

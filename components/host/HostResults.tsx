@@ -535,6 +535,7 @@ export default function HostResults({
                 buyInsByPlayer={buyInsByPlayer}
                 championPlayerId={champion?.playerId ?? null}
                 championLabel={champion?.label ?? null}
+                seasonal
               />
             </div>
           </div>
