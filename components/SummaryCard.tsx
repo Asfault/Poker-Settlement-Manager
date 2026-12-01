@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef } from "react";
+import { forwardRef, type CSSProperties } from "react";
 import type { PlayerResult, Settlement } from "@/lib/types";
 import { buyInChain, formatINR } from "@/lib/format";
 import { seasonOf } from "@/lib/stats/season";
@@ -49,9 +49,12 @@ const GOLD = "#ffd95a";
  * the numbers and the win/loss colours never do. Money stays gold in all.
  *
  * FELT is the original casino green, used for every season without a theme
- * of its own. WINTER (December 2026) is Bangalore winter rather than snow:
- * misty night blue, frosty silver trim, filter coffee in place of the
- * top-left chips.
+ * of its own. WINTER matches the Winter TV table and nameplate the host
+ * made (December 2026): deep garden green, gold trim, flower vines beside
+ * the section titles, filter coffee in place of the top-left chips, and a
+ * cream-and-gold "WINTER SEASON" tab. A misty blue-and-silver version came
+ * first and was dropped — Bengaluru's winter is the garden city in bloom,
+ * not frost.
  *
  * Picked from the date the game STARTED, like the date line, so a Winter
  * night gets the Winter card automatically. Host games only (`seasonal`):
@@ -79,6 +82,8 @@ interface CardTheme {
    * for no tab. Only seasonal themes have one.
    */
   tab: string | null;
+  /** Flower vines either side of the section titles. */
+  vines: boolean;
 }
 
 const FELT: CardTheme = {
@@ -101,29 +106,30 @@ const FELT: CardTheme = {
   watermark: "rgba(255, 217, 90, 0.7)",
   corner: "chips",
   tab: null,
+  vines: false,
 };
 
 const WINTER: CardTheme = {
-  panel: "rgba(8, 22, 40, 0.8)",
-  panelDark: "rgba(3, 10, 22, 0.92)",
-  line: "rgba(206, 222, 238, 0.4)",
-  innerBorder: "rgba(206, 222, 238, 0.26)",
+  panel: "rgba(3, 30, 25, 0.8)",
+  panelDark: "rgba(1, 14, 12, 0.92)",
+  line: "rgba(255, 217, 90, 0.42)",
+  innerBorder: "rgba(255, 217, 90, 0.3)",
   background:
-    "radial-gradient(ellipse 110% 26% at 50% 0%, rgba(205, 222, 240, 0.30), transparent 70%), radial-gradient(circle at 50% 110%, rgba(18, 44, 78, 0.85), transparent 38%), linear-gradient(180deg, #1a3a5c 0%, #0c2340 42%, #06122a 100%)",
-  mist:
-    "linear-gradient(180deg, transparent 8%, rgba(210,226,242,0.07) 14%, transparent 22%), linear-gradient(180deg, transparent 52%, rgba(210,226,242,0.05) 60%, transparent 70%)",
+    "radial-gradient(ellipse 90% 24% at 50% 0%, rgba(255, 214, 150, 0.16), transparent 70%), radial-gradient(circle at 50% 112%, rgba(6, 58, 50, 0.85), transparent 40%), linear-gradient(180deg, #0c4438 0%, #052b25 45%, #021814 100%)",
+  mist: null,
   sectionTitle:
-    "linear-gradient(180deg, rgba(42, 82, 122, 0.98), rgba(14, 36, 64, 0.98))",
+    "linear-gradient(180deg, rgba(20, 104, 80, 0.98), rgba(4, 56, 46, 0.98))",
   header:
-    "linear-gradient(180deg, rgba(30, 64, 100, 0.82), rgba(10, 30, 56, 0.82))",
+    "linear-gradient(180deg, rgba(8, 66, 54, 0.84), rgba(2, 38, 32, 0.84))",
   winnerBanner:
-    "linear-gradient(90deg, rgba(6, 22, 42, 0.92), rgba(28, 64, 102, 0.84), rgba(6, 22, 42, 0.92))",
+    "linear-gradient(90deg, rgba(1, 34, 29, 0.92), rgba(12, 82, 64, 0.84), rgba(1, 34, 29, 0.92))",
   potPanel:
-    "linear-gradient(135deg, rgba(14, 40, 70, 0.95), rgba(8, 26, 50, 0.96), rgba(40, 30, 70, 0.9))",
-  dateColor: "#dbe8f4",
-  watermark: "rgba(219, 232, 244, 0.7)",
+    "linear-gradient(135deg, rgba(4, 50, 42, 0.95), rgba(6, 36, 34, 0.96), rgba(46, 26, 58, 0.9))",
+  dateColor: "#f3e3bd",
+  watermark: "rgba(255, 217, 90, 0.7)",
   corner: "coffee",
   tab: "WINTER SEASON",
+  vines: true,
 };
 
 function themeFor(startedAt: number): CardTheme {
@@ -213,10 +219,13 @@ function SectionTitle({
         textAlign: "center",
         textShadow: "0 3px 0 rgba(0, 0, 0, 0.45)",
         zIndex: 2,
+        position: "relative",
         whiteSpace: "nowrap",
       }}
     >
+      {theme.vines && <HVine side="left" />}
       {children}
+      {theme.vines && <HVine side="right" />}
     </div>
   );
 }
@@ -376,6 +385,74 @@ function FilterCoffee({
         <circle cx="64" cy="57" r="2" />
         <circle cx="90" cy="54" r="1.8" />
       </g>
+    </svg>
+  );
+}
+
+/**
+ * Flower vine either side of a section title on the Winter card — the
+ * corner vines from the Winter nameplate (public/nameplate.png). Placed
+ * here rather than in the card's corners because the panels cover those.
+ */
+function HVine({ side }: { side: "left" | "right" }) {
+  const flower = (x: number, y: number, colour: string, r: number) => (
+    <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}>
+      {[0, 72, 144, 216, 288].map((a) => (
+        <ellipse
+          key={a}
+          cx="0"
+          cy={-r * 0.9}
+          rx={r * 0.55}
+          ry={r * 0.85}
+          fill={colour}
+          transform={`rotate(${a})`}
+        />
+      ))}
+      <circle r={r * 0.42} fill="#ffd95a" />
+    </g>
+  );
+  const leaf = (x: number, y: number, a: number) => (
+    <ellipse
+      key={`l${x}`}
+      cx={x}
+      cy={y}
+      rx="8"
+      ry="3.6"
+      fill="#6ea546"
+      transform={`rotate(${a} ${x} ${y})`}
+    />
+  );
+  // The left vine is the right one mirrored, pinned to the title's left.
+  const place: CSSProperties =
+    side === "left"
+      ? { right: "100%", marginRight: 10, transform: "translateY(-50%) scaleX(-1)" }
+      : { left: "100%", marginLeft: 10, transform: "translateY(-50%)" };
+  return (
+    <svg
+      width="230"
+      height="48"
+      viewBox="0 0 230 48"
+      style={{ position: "absolute", top: "50%", pointerEvents: "none", ...place }}
+    >
+      <path
+        d="M2 24 C 40 6, 70 42, 110 24 S 180 8, 226 22"
+        fill="none"
+        stroke="#7aa04a"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+      />
+      {leaf(26, 15, -25)}
+      {leaf(62, 33, 25)}
+      {leaf(98, 27, -20)}
+      {leaf(140, 14, -15)}
+      {leaf(176, 15, 15)}
+      {leaf(212, 19, 5)}
+      {flower(12, 20, "#a374e0", 7.5)}
+      {flower(46, 22, "#f4ead2", 5.5)}
+      {flower(80, 34, "#e2463c", 7)}
+      {flower(122, 20, "#a374e0", 6.5)}
+      {flower(160, 11, "#f2a33a", 6)}
+      {flower(196, 21, "#f4ead2", 5)}
     </svg>
   );
 }
@@ -651,10 +728,10 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
                 height: 36,
                 padding: "0 22px",
                 borderRadius: 18,
-                background: "linear-gradient(180deg, #f2f7fc, #b9c8d8)",
-                border: "2px solid rgba(255, 255, 255, 0.7)",
+                background: "linear-gradient(180deg, #fff3cf, #e2b85a)",
+                border: "2px solid rgba(255, 236, 180, 0.85)",
                 boxShadow: "0 4px 10px rgba(0, 0, 0, 0.4)",
-                color: "#0c2340",
+                color: "#0b3b30",
                 fontSize: 20,
                 fontWeight: 900,
                 letterSpacing: "0.22em",
