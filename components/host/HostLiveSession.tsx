@@ -33,7 +33,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import ExpenseSheet from "./ExpenseSheet";
 import PlayerAvatar from "./PlayerAvatar";
 
-const QUICK_AMOUNTS = [1000, 2500, 4000, 5000];
+const QUICK_AMOUNTS = [1000, 2500, 5000, 10000];
 
 export default function HostLiveSession({
   data,
@@ -406,7 +406,9 @@ export default function HostLiveSession({
                       size="sm"
                       onClick={() => queueBuyIn(p, amt)}
                       disabled={busy}
-                      className="!py-2"
+                      // Tight side padding so "+₹10,000" fits a quarter of
+                      // a phone-width card without wrapping.
+                      className="!py-2 !px-1 whitespace-nowrap"
                     >
                       +{formatINR(amt)}
                     </Button>

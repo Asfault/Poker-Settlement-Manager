@@ -3,6 +3,7 @@
 import { forwardRef } from "react";
 import type { PlayerResult, Settlement } from "@/lib/types";
 import { buyInChain, formatINR } from "@/lib/format";
+import { seasonOf } from "@/lib/stats/season";
 
 interface SummaryCardProps {
   startedAt: number;
@@ -37,9 +38,85 @@ interface SummaryCardProps {
 const CARD_WIDTH = 1080;
 const CARD_HEIGHT = 1920;
 const GOLD = "#ffd95a";
-const PANEL = "rgba(0, 28, 20, 0.78)";
-const PANEL_DARK = "rgba(2, 14, 13, 0.92)";
-const LINE = "rgba(255, 217, 90, 0.38)";
+/**
+ * Seasonal look. Everything that changes per theme lives here; the layout,
+ * the numbers and the win/loss colours never do. Money stays gold in all.
+ *
+ * FELT is the original casino green, used for every season without a theme
+ * of its own. WINTER (December 2026) is Bangalore winter rather than snow:
+ * misty night blue, frosty silver trim, filter coffee in place of the
+ * top-left chips.
+ *
+ * Picked from the date the game STARTED, like the date line, so a Winter
+ * night gets the Winter card automatically — public-mode games included,
+ * since they have dates too. Other seasons are undecided and fall back to
+ * FELT.
+ */
+interface CardTheme {
+  panel: string;
+  panelDark: string;
+  line: string;
+  innerBorder: string;
+  background: string;
+  /** Extra overlay on top of the background, or null. */
+  mist: string | null;
+  sectionTitle: string;
+  header: string;
+  winnerBanner: string;
+  potPanel: string;
+  /** The date line under GAME SUMMARY. */
+  dateColor: string;
+  watermark: string;
+  corner: "chips" | "coffee";
+}
+
+const FELT: CardTheme = {
+  panel: "rgba(0, 28, 20, 0.78)",
+  panelDark: "rgba(2, 14, 13, 0.92)",
+  line: "rgba(255, 217, 90, 0.38)",
+  innerBorder: "rgba(255, 217, 90, 0.28)",
+  background:
+    "radial-gradient(circle at 50% -12%, rgba(33, 138, 92, 0.45), transparent 34%), radial-gradient(circle at 50% 110%, rgba(8, 63, 47, 0.8), transparent 36%), linear-gradient(180deg, #093b2b 0%, #03251d 45%, #001711 100%)",
+  mist: null,
+  sectionTitle:
+    "linear-gradient(180deg, rgba(12, 96, 62, 0.98), rgba(2, 52, 39, 0.98))",
+  header:
+    "linear-gradient(180deg, rgba(4, 58, 41, 0.82), rgba(1, 36, 29, 0.82))",
+  winnerBanner:
+    "linear-gradient(90deg, rgba(0, 33, 27, 0.92), rgba(9, 74, 50, 0.82), rgba(0, 33, 27, 0.92))",
+  potPanel:
+    "linear-gradient(135deg, rgba(2, 45, 33, 0.95), rgba(8, 32, 43, 0.96), rgba(43, 20, 56, 0.9))",
+  dateColor: GOLD,
+  watermark: "rgba(255, 217, 90, 0.7)",
+  corner: "chips",
+};
+
+const WINTER: CardTheme = {
+  panel: "rgba(8, 22, 40, 0.8)",
+  panelDark: "rgba(3, 10, 22, 0.92)",
+  line: "rgba(206, 222, 238, 0.4)",
+  innerBorder: "rgba(206, 222, 238, 0.26)",
+  background:
+    "radial-gradient(ellipse 110% 26% at 50% 0%, rgba(205, 222, 240, 0.30), transparent 70%), radial-gradient(circle at 50% 110%, rgba(18, 44, 78, 0.85), transparent 38%), linear-gradient(180deg, #1a3a5c 0%, #0c2340 42%, #06122a 100%)",
+  mist:
+    "linear-gradient(180deg, transparent 8%, rgba(210,226,242,0.07) 14%, transparent 22%), linear-gradient(180deg, transparent 52%, rgba(210,226,242,0.05) 60%, transparent 70%)",
+  sectionTitle:
+    "linear-gradient(180deg, rgba(42, 82, 122, 0.98), rgba(14, 36, 64, 0.98))",
+  header:
+    "linear-gradient(180deg, rgba(30, 64, 100, 0.82), rgba(10, 30, 56, 0.82))",
+  winnerBanner:
+    "linear-gradient(90deg, rgba(6, 22, 42, 0.92), rgba(28, 64, 102, 0.84), rgba(6, 22, 42, 0.92))",
+  potPanel:
+    "linear-gradient(135deg, rgba(14, 40, 70, 0.95), rgba(8, 26, 50, 0.96), rgba(40, 30, 70, 0.9))",
+  dateColor: "#dbe8f4",
+  watermark: "rgba(219, 232, 244, 0.7)",
+  corner: "coffee",
+};
+
+function themeFor(startedAt: number): CardTheme {
+  return seasonOf(startedAt).name === "winter" ? WINTER : FELT;
+}
+
 const WHITE = "#fffaf0";
 const MUTED = "rgba(255, 250, 240, 0.78)";
 const GREEN = "#5cf16f";
@@ -95,7 +172,13 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function SectionTitle({ children }: { children: string }) {
+function SectionTitle({
+  children,
+  theme,
+}: {
+  children: string;
+  theme: CardTheme;
+}) {
   return (
     <div
       style={{
@@ -105,9 +188,8 @@ function SectionTitle({ children }: { children: string }) {
         height: 48,
         padding: "0 28px",
         borderRadius: 18,
-        border: `2px solid ${LINE}`,
-        background:
-          "linear-gradient(180deg, rgba(12, 96, 62, 0.98), rgba(2, 52, 39, 0.98))",
+        border: `2px solid ${theme.line}`,
+        background: theme.sectionTitle,
         boxShadow:
           "0 8px 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16)",
         color: WHITE,
@@ -192,6 +274,96 @@ function ChipStack({
       {chip("#d73535", 70, 0, 74, 6)}
       {chip("#2676c9", 128, 42, 76, 7)}
     </div>
+  );
+}
+
+/**
+ * Winter's top-left corner: a steel filter coffee tumbler in its davara,
+ * froth spilling over the rim. Inline SVG like the chips it replaces, so
+ * html-to-image rasterises it cleanly.
+ */
+function FilterCoffee({
+  left,
+  top,
+  scale = 1,
+}: {
+  left: number;
+  top: number;
+  scale?: number;
+}) {
+  return (
+    <svg
+      width={176 * scale}
+      height={196 * scale}
+      viewBox="0 0 176 196"
+      style={{
+        position: "absolute",
+        left,
+        top,
+        zIndex: 3,
+        filter: "drop-shadow(0 10px 12px rgba(0,0,0,0.5))",
+      }}
+    >
+      <defs>
+        <linearGradient id="fcSteel" x1="0" x2="1">
+          <stop offset="0" stopColor="#7f8b98" />
+          <stop offset="0.18" stopColor="#f6f9fc" />
+          <stop offset="0.4" stopColor="#a9b4c0" />
+          <stop offset="0.72" stopColor="#e3e9f0" />
+          <stop offset="1" stopColor="#6f7b88" />
+        </linearGradient>
+        <linearGradient id="fcSteelDark" x1="0" x2="1">
+          <stop offset="0" stopColor="#5f6b78" />
+          <stop offset="0.28" stopColor="#dbe2ea" />
+          <stop offset="0.68" stopColor="#98a4b1" />
+          <stop offset="1" stopColor="#525e6b" />
+        </linearGradient>
+        <radialGradient id="fcFroth" cx="0.45" cy="0.35" r="0.7">
+          <stop offset="0" stopColor="#fff3df" />
+          <stop offset="0.55" stopColor="#e9c99d" />
+          <stop offset="1" stopColor="#b98a5a" />
+        </radialGradient>
+      </defs>
+      {/* steam */}
+      <g
+        fill="none"
+        stroke="rgba(236,243,250,0.6)"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+      >
+        <path d="M66 40 C56 30, 76 22, 67 10" />
+        <path d="M88 36 C78 26, 100 18, 90 6" />
+        <path d="M110 42 C101 32, 119 26, 111 14" />
+      </g>
+      {/* davara */}
+      <ellipse cx="88" cy="176" rx="80" ry="14" fill="url(#fcSteelDark)" />
+      <path d="M10 150 L166 150 L154 176 Q88 190 22 176 Z" fill="url(#fcSteelDark)" />
+      <ellipse cx="88" cy="150" rx="78" ry="13" fill="url(#fcSteel)" />
+      <ellipse cx="88" cy="150" rx="66" ry="8.5" fill="#56616d" />
+      {/* tumbler, with a raised band */}
+      <path d="M50 62 L126 62 L116 158 Q88 166 60 158 Z" fill="url(#fcSteel)" />
+      <path d="M56 104 L120 104 L119 112 L57 112 Z" fill="url(#fcSteelDark)" opacity="0.85" />
+      <path d="M58 122 L118 122" stroke="rgba(255,255,255,0.55)" strokeWidth="1.6" />
+      {/* rim */}
+      <ellipse cx="88" cy="62" rx="39" ry="9" fill="#eef3f8" />
+      {/* froth dome and drips over the rim */}
+      <path
+        d="M50 62 Q50 40 88 38 Q126 40 126 62 Q118 68 108 64 Q100 72 92 65 Q82 73 74 65 Q64 71 58 64 Q52 66 50 62 Z"
+        fill="url(#fcFroth)"
+      />
+      <path d="M57 64 Q55 76 60 80 Q65 76 63 66 Z" fill="#e7c597" />
+      <path d="M104 65 Q103 80 108 84 Q113 79 110 66 Z" fill="#e7c597" />
+      <path d="M80 67 Q79 74 83 77 Q87 73 85 67 Z" fill="#ead0a8" />
+      {/* bubbles */}
+      <g fill="rgba(255,250,240,0.85)">
+        <circle cx="72" cy="50" r="3.2" />
+        <circle cx="82" cy="45" r="2.4" />
+        <circle cx="97" cy="47" r="3" />
+        <circle cx="108" cy="54" r="2.2" />
+        <circle cx="64" cy="57" r="2" />
+        <circle cx="90" cy="54" r="1.8" />
+      </g>
+    </svg>
   );
 }
 
@@ -330,6 +502,7 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
       [...results]
         .filter((r) => r.profitLoss > 0)
         .sort((a, b) => b.profitLoss - a.profitLoss)[0] ?? null;
+    const theme = themeFor(startedAt);
     const pressure = Math.max(playerCount - 8, settlementCount - 8, 0);
     const outerPadding = clamp(42 - pressure * 4, 32, 42);
     const gap = clamp(18 - pressure * 2, 14, 18);
@@ -387,7 +560,7 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
           fontFamily:
             'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
           background:
-            "radial-gradient(circle at 50% -12%, rgba(33, 138, 92, 0.45), transparent 34%), radial-gradient(circle at 50% 110%, rgba(8, 63, 47, 0.8), transparent 36%), linear-gradient(180deg, #093b2b 0%, #03251d 45%, #001711 100%)",
+            theme.background,
           position: "relative",
           overflow: "hidden",
           display: "flex",
@@ -411,21 +584,35 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
           style={{
             position: "absolute",
             inset: 16,
-            border: `2px solid rgba(255, 217, 90, 0.28)`,
+            border: `2px solid ${theme.innerBorder}`,
             borderRadius: 26,
             pointerEvents: "none",
           }}
         />
-        <ChipStack left={24} top={26} scale={pressure > 0 ? 0.75 : 0.9} />
+        {theme.mist && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              pointerEvents: "none",
+              background: theme.mist,
+            }}
+          />
+        )}
+        {theme.corner === "coffee" ? (
+          <FilterCoffee left={18} top={24} scale={pressure > 0 ? 0.82 : 0.95} />
+        ) : (
+          <ChipStack left={24} top={26} scale={pressure > 0 ? 0.75 : 0.9} />
+        )}
         <CornerCards />
 
         <div
           style={{
             height: headerHeight,
-            border: `2px solid ${LINE}`,
+            border: `2px solid ${theme.line}`,
             borderRadius: 22,
             background:
-              "linear-gradient(180deg, rgba(4, 58, 41, 0.82), rgba(1, 36, 29, 0.82))",
+              theme.header,
             boxShadow:
               "inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 8px 18px rgba(0, 0, 0, 0.3)",
             display: "flex",
@@ -455,7 +642,7 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
           <div
             style={{
               marginTop: pressure > 0 ? 4 : 8,
-              color: GOLD,
+              color: theme.dateColor,
               fontSize: subtitleFont,
               fontWeight: 900,
               letterSpacing: "0",
@@ -470,10 +657,10 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
           <div
             style={{
               height: topWinnerBannerHeight,
-              border: `2px solid ${LINE}`,
+              border: `2px solid ${theme.line}`,
               borderRadius: 20,
               background:
-                "linear-gradient(90deg, rgba(0, 33, 27, 0.92), rgba(9, 74, 50, 0.82), rgba(0, 33, 27, 0.92))",
+                theme.winnerBanner,
               boxShadow:
                 "0 8px 18px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.12)",
               display: "flex",
@@ -555,9 +742,9 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
         <div
           style={{
             height: tableHeight,
-            border: `2px solid ${LINE}`,
+            border: `2px solid ${theme.line}`,
             borderRadius: 16,
-            background: PANEL,
+            background: theme.panel,
             boxShadow:
               "0 8px 18px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
             display: "grid",
@@ -568,14 +755,14 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
             marginTop: tableTopOffset,
           }}
         >
-          <SectionTitle>PROFIT / LOSS</SectionTitle>
+          <SectionTitle theme={theme}>PROFIT / LOSS</SectionTitle>
           <div
             style={{
               display: "grid",
               gridTemplateColumns: "1.25fr 1fr 1.12fr 1.2fr",
               alignItems: "center",
               padding: "0 26px",
-              background: PANEL_DARK,
+              background: theme.panelDark,
               borderBottom: "1px solid rgba(255, 255, 255, 0.2)",
               color: WHITE,
               fontSize: headerFont,
@@ -740,9 +927,9 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
         <div
           style={{
             height: settlementsHeight,
-            border: `2px solid ${LINE}`,
+            border: `2px solid ${theme.line}`,
             borderRadius: 16,
-            background: PANEL,
+            background: theme.panel,
             boxShadow:
               "0 8px 18px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
             display: "grid",
@@ -760,7 +947,7 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
               justifyContent: "center",
             }}
           >
-            <SectionTitle>SETTLEMENTS</SectionTitle>
+            <SectionTitle theme={theme}>SETTLEMENTS</SectionTitle>
             {inclusionNote && (
               <div
                 style={{
@@ -882,10 +1069,10 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
         <div
           style={{
             height: totalPotPanelHeight,
-            border: `2px solid ${LINE}`,
+            border: `2px solid ${theme.line}`,
             borderRadius: 18,
             background:
-              "linear-gradient(135deg, rgba(2, 45, 33, 0.95), rgba(8, 32, 43, 0.96), rgba(43, 20, 56, 0.9))",
+              theme.potPanel,
             boxShadow:
               "0 8px 20px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.1)",
             display: "grid",
@@ -968,7 +1155,7 @@ const SummaryCard = forwardRef<HTMLDivElement, SummaryCardProps>(
             textAlign: "center",
             fontSize: 18,
             letterSpacing: "0.32em",
-            color: "rgba(255, 217, 90, 0.7)",
+            color: theme.watermark,
             fontWeight: 700,
             zIndex: 3,
             pointerEvents: "none",
