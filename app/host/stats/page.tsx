@@ -14,6 +14,7 @@ import StatsView from "@/components/stats/StatsView";
 import SeasonHeader from "@/components/stats/SeasonHeader";
 import SeasonAdmin from "@/components/host/stats/SeasonAdmin";
 import ShareStatsPanel from "@/components/host/stats/ShareStatsPanel";
+import { errorMessage } from "@/lib/errors";
 
 /**
  * The host's stats page — the only place all-time figures appear.
@@ -53,7 +54,7 @@ export default function StatsPage() {
         if (seasons.length > 0) setScope(seasons[0].id);
       })
       .catch((e) =>
-        setError(e instanceof Error ? e.message : "Could not load stats"),
+        setError(errorMessage(e, "Could not load stats")),
       )
       .finally(() => setLoading(false));
   }, []);

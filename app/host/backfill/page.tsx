@@ -9,6 +9,7 @@ import { formatINR } from "@/lib/format";
 import Button from "@/components/Button";
 import Card from "@/components/Card";
 import PlayerAvatar from "@/components/host/PlayerAvatar";
+import { errorMessage } from "@/lib/errors";
 
 interface Entry {
   buyIn: string;
@@ -98,7 +99,7 @@ export default function BackfillPage() {
       });
       router.replace("/host/history");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save session");
+      setError(errorMessage(e, "Could not save session"));
       setBusy(false);
     }
   }

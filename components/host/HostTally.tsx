@@ -7,6 +7,7 @@ import Button from "@/components/Button";
 import Card from "@/components/Card";
 import PlayerAvatar from "./PlayerAvatar";
 import BuyInTimesCard from "./BuyInTimesCard";
+import { errorMessage } from "@/lib/errors";
 
 export default function HostTally({
   data,
@@ -48,7 +49,7 @@ export default function HostTally({
     try {
       await setChipsLeft(sessionPlayerId, raw === "" ? null : Number(raw));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      setError(errorMessage(e, "Could not save"));
     }
   }
 
@@ -75,7 +76,7 @@ export default function HostTally({
       await onRefresh();
       onCalculate();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      setError(errorMessage(e, "Could not save"));
       setBusy(false);
     }
   }

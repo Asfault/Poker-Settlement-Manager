@@ -9,6 +9,7 @@ import {
 import { formatDateTime, formatDuration, formatINR } from "@/lib/format";
 import Card from "@/components/Card";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { errorMessage } from "@/lib/errors";
 
 /** Rough device guess from the user agent, just for context. */
 function deviceOf(ua: string | null): string {
@@ -33,7 +34,7 @@ export default function SharedSessionsPage() {
     listSharedSessions()
       .then(setRows)
       .catch((e) =>
-        setError(e instanceof Error ? e.message : "Could not load"),
+        setError(errorMessage(e, "Could not load")),
       )
       .finally(() => setLoading(false));
   }, []);
@@ -57,7 +58,7 @@ export default function SharedSessionsPage() {
       await deleteSharedSession(row.id);
       setRows((prev) => prev.filter((r) => r.id !== row.id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not delete");
+      setError(errorMessage(e, "Could not delete"));
     }
   }
 

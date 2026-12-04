@@ -14,6 +14,7 @@ import Card from "@/components/Card";
 import PlayerAvatar from "@/components/host/PlayerAvatar";
 import PhotoCropper from "@/components/host/PhotoCropper";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { errorMessage } from "@/lib/errors";
 
 export default function PlayersPage() {
   const [players, setPlayers] = useState<RosterPlayer[]>([]);
@@ -31,7 +32,7 @@ export default function PlayersPage() {
       setPlayers(await listPlayers(true));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load players");
+      setError(errorMessage(e, "Could not load players"));
     } finally {
       setLoading(false);
     }

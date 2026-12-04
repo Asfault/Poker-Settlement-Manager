@@ -9,6 +9,7 @@ import { formatINR } from "@/lib/format";
 import Button from "@/components/Button";
 import Card from "@/components/Card";
 import PlayerAvatar from "@/components/host/PlayerAvatar";
+import { errorMessage } from "@/lib/errors";
 
 export default function NewSessionPage() {
   const router = useRouter();
@@ -28,7 +29,7 @@ export default function NewSessionPage() {
         setFee(lastFee);
       })
       .catch((e) =>
-        setError(e instanceof Error ? e.message : "Could not load roster"),
+        setError(errorMessage(e, "Could not load roster")),
       )
       .finally(() => setLoading(false));
   }, []);
@@ -78,7 +79,7 @@ export default function NewSessionPage() {
       });
       router.replace(`/host/session/${sessionId}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not start session");
+      setError(errorMessage(e, "Could not start session"));
       setBusy(false);
     }
   }

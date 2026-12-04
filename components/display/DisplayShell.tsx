@@ -25,6 +25,7 @@ import ContentCard from "./ContentCard";
 import PlayerDrawer from "./PlayerDrawer";
 import { PlayerCard, buildPlayerCard, historyFor } from "@/lib/display/playerCard";
 import { useWakeLock } from "@/lib/display/useWakeLock";
+import { errorMessage } from "@/lib/errors";
 
 const LIVE_POLL_MS = 1000; // buy-ins land on the TV within a second
 const HISTORY_POLL_MS = 5 * 60 * 1000; // safety net; also refetched on change
@@ -112,7 +113,7 @@ export default function DisplayShell({
       }
       setHistory(full.history);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Connection lost");
+      setError(errorMessage(e, "Connection lost"));
     } finally {
       // Whatever happened, stop holding the screen — a failed refetch
       // shouldn't leave the board stuck on the interstitial.
@@ -158,7 +159,7 @@ export default function DisplayShell({
       }
       completedCount.current = next.completed_count;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Connection lost");
+      setError(errorMessage(e, "Connection lost"));
     }
   }, [password, onSignOut, loadHistory]);
 

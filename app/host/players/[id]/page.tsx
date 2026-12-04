@@ -6,6 +6,7 @@ import Link from "next/link";
 import { SessionSummary, loadCompletedSessions } from "@/lib/db/stats";
 import PlayerDetailView from "@/components/stats/PlayerDetailView";
 import Card from "@/components/Card";
+import { errorMessage } from "@/lib/errors";
 
 /** Full stats for one player, reached from the leaderboard expander. */
 export default function HostPlayerStatsPage() {
@@ -20,7 +21,7 @@ export default function HostPlayerStatsPage() {
     loadCompletedSessions()
       .then(setSessions)
       .catch((e) =>
-        setError(e instanceof Error ? e.message : "Could not load stats"),
+        setError(errorMessage(e, "Could not load stats")),
       )
       .finally(() => setLoading(false));
   }, []);

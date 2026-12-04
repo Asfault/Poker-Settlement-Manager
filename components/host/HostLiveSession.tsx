@@ -32,6 +32,7 @@ import Card from "@/components/Card";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import ExpenseSheet from "./ExpenseSheet";
 import PlayerAvatar from "./PlayerAvatar";
+import { errorMessage } from "@/lib/errors";
 
 const QUICK_AMOUNTS = [1000, 2500, 5000, 10000];
 
@@ -182,7 +183,7 @@ export default function HostLiveSession({
       setPending(null);
       await onRefresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not add buy-in");
+      setError(errorMessage(e, "Could not add buy-in"));
     } finally {
       setBusy(false);
     }
@@ -219,7 +220,7 @@ export default function HostLiveSession({
       await fn();
       await onRefresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      setError(errorMessage(e, "Something went wrong"));
     } finally {
       setBusy(false);
     }
@@ -701,7 +702,7 @@ export default function HostLiveSession({
             router.replace("/host");
           } catch (e) {
             setError(
-              e instanceof Error ? e.message : "Could not discard session",
+              errorMessage(e, "Could not discard session"),
             );
             setBusy(false);
           }

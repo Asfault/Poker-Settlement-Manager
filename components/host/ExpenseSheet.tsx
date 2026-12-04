@@ -16,6 +16,7 @@ import {
 import { formatINR } from "@/lib/format";
 import Button from "@/components/Button";
 import PlayerAvatar from "./PlayerAvatar";
+import { errorMessage } from "@/lib/errors";
 
 /**
  * Add or edit one expense during a live session.
@@ -163,7 +164,7 @@ export default function ExpenseSheet({
       await onSave({ label, payerPlayerId: payerId, shares, cover });
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      setError(errorMessage(e, "Could not save"));
       setBusy(false);
     }
   }

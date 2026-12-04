@@ -11,6 +11,7 @@ import {
 import Button from "@/components/Button";
 import Card from "@/components/Card";
 import PlayerAvatar from "@/components/host/PlayerAvatar";
+import { errorMessage } from "@/lib/errors";
 
 /**
  * Host-only controls for one season.
@@ -72,7 +73,7 @@ export default function SeasonAdmin({
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      setError(errorMessage(e, "Could not save"));
     } finally {
       setBusy(false);
     }
@@ -89,7 +90,7 @@ export default function SeasonAdmin({
       }
       await onChanged();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update");
+      setError(errorMessage(e, "Could not update"));
     } finally {
       setBusy(false);
     }

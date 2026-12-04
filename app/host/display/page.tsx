@@ -8,6 +8,7 @@ import { formatDateTime, formatINR } from "@/lib/format";
 import Button from "@/components/Button";
 import Card from "@/components/Card";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { errorMessage } from "@/lib/errors";
 
 export default function DisplaySettingsPage() {
   const [current, setCurrent] = useState<string | null>(null);
@@ -47,7 +48,7 @@ export default function DisplaySettingsPage() {
         setDraft(pw ?? "");
       })
       .catch((e) =>
-        setError(e instanceof Error ? e.message : "Could not load settings"),
+        setError(errorMessage(e, "Could not load settings")),
       )
       .finally(() => setLoading(false));
   }, []);
@@ -62,7 +63,7 @@ export default function DisplaySettingsPage() {
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save");
+      setError(errorMessage(e, "Could not save"));
     } finally {
       setBusy(false);
     }
@@ -76,7 +77,7 @@ export default function DisplaySettingsPage() {
       setCurrent(null);
       setDraft("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not clear");
+      setError(errorMessage(e, "Could not clear"));
     } finally {
       setBusy(false);
     }

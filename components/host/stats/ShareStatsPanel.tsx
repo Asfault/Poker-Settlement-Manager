@@ -9,6 +9,7 @@ import {
 } from "@/lib/db/shared-stats";
 import Button from "@/components/Button";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { errorMessage } from "@/lib/errors";
 
 /**
  * Share settings for the public stats link.
@@ -78,7 +79,7 @@ export default function ShareStatsPanel({
     } catch (e) {
       // The unique index on share_slug is the likely culprit.
       setError(
-        e instanceof Error ? e.message : "Could not save — try another name",
+        errorMessage(e, "Could not save — try another name"),
       );
     } finally {
       setBusy(false);

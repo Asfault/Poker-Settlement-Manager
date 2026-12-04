@@ -12,6 +12,7 @@ import Button from "@/components/Button";
 import HostLiveSession from "./HostLiveSession";
 import HostTally from "./HostTally";
 import HostResults from "./HostResults";
+import { errorMessage } from "@/lib/errors";
 
 /**
  * Which screen to show when editing an already-finished session.
@@ -35,7 +36,7 @@ export default function HostSession({ sessionId }: { sessionId: string }) {
       setData(await loadSession(sessionId));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load session");
+      setError(errorMessage(e, "Could not load session"));
     } finally {
       setLoading(false);
     }

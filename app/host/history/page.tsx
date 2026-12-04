@@ -8,6 +8,7 @@ import { formatDateTime, formatDuration, formatINR } from "@/lib/format";
 import Button from "@/components/Button";
 import Card from "@/components/Card";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { errorMessage } from "@/lib/errors";
 
 export default function HistoryPage() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
@@ -27,7 +28,7 @@ export default function HistoryPage() {
       await deleteSession(s.id);
       setSessions((prev) => prev.filter((x) => x.id !== s.id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not delete session");
+      setError(errorMessage(e, "Could not delete session"));
     } finally {
       setDeleting(null);
     }
@@ -37,7 +38,7 @@ export default function HistoryPage() {
     loadCompletedSessions()
       .then(setSessions)
       .catch((e) =>
-        setError(e instanceof Error ? e.message : "Could not load history"),
+        setError(errorMessage(e, "Could not load history")),
       )
       .finally(() => setLoading(false));
   }, []);
