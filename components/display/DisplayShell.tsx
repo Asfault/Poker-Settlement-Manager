@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DisplayHistorySession,
   DisplayLiveSession,
+  DisplayPayload,
   fetchDisplayPayload,
   fetchLive,
   forgetPassword,
@@ -67,6 +68,16 @@ export default function DisplayShell({
 
   const [live, setLive] = useState<DisplayLiveSession | null>(null);
   const [history, setHistory] = useState<DisplayHistorySession[] | null>(null);
+  /**
+   * Season settings from the same payload (migration 015). They must be
+   * carried into derive() — without them lastSeason is null, so the
+   * champion's seat glow and every last-season filler card silently never
+   * appear. That's exactly what happened until December 2026, when only
+   * `history` was kept from the payload.
+   */
+  const [seasonSettings, setSeasonSettings] = useState<
+    Pick<DisplayPayload, "seasons_start_from" | "season_meta" | "season_exclusions">
+  >({});
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const completedCount = useRef<number | null>(null);
@@ -112,6 +123,11 @@ export default function DisplayShell({
         return;
       }
       setHistory(full.history);
+      setSeasonSettings({
+        seasons_start_from: full.seasons_start_from,
+        season_meta: full.season_meta,
+        season_exclusions: full.season_exclusions,
+      });
     } catch (e) {
       setError(errorMessage(e, "Connection lost"));
     } finally {
@@ -178,10 +194,10 @@ export default function DisplayShell({
   const derived = useMemo(() => {
     if (history === null) return null;
     return derive(
-      { ok: true, live, history, server_time: "" },
+      { ok: true, live, history, server_time: "", ...seasonSettings },
       now,
     );
-  }, [live, history, now]);
+  }, [live, history, now, seasonSettings]);
 
   /**
    * The end-of-night reveal, active for half an hour after a session ends and
