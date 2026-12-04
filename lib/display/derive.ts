@@ -6,6 +6,7 @@ import type {
 import type { SessionSummary } from "@/lib/db/stats";
 import {
   computeSeasonResult,
+  seasonBadgeLabel,
   seasonEndLabel,
   seasonLabel,
   seasonOf,
@@ -163,6 +164,8 @@ export interface Derived {
 export interface LastSeason {
   /** "Monsoon 2026". */
   label: string;
+  /** "MONSOON 26" — the champion tag, same text as the summary image. */
+  badge: string;
   word: string;
   sessions: number;
   totalMoney: number;
@@ -316,6 +319,7 @@ function deriveLastSeason(
 
   return {
     label: seasonLabel(last),
+    badge: seasonBadgeLabel(last),
     word: seasonWord(last.name),
     sessions: inSeason.length,
     totalMoney: inSeason.reduce((sum, s) => sum + s.pot, 0),

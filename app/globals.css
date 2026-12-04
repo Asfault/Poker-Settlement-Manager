@@ -140,11 +140,29 @@ body {
   transform-origin: 50% 100%;
 }
 
+/* Last season's champion: a slow, steady breath of gold behind their
+   seat. Long cycle and a small range on purpose — noticeable, never busy. */
+@keyframes championHalo {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+.champion-halo {
+  animation: championHalo 3.2s ease-in-out infinite alternate;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .buyin-strip,
   .buyin-chip,
   .seat-flare,
-  .seat-flare-art {
+  .seat-flare-art,
+  .champion-halo {
     animation: none !important;
   }
 }

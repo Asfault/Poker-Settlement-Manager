@@ -117,11 +117,21 @@ export default function PokerTable({
   pot,
   startedAt,
   now,
+  championId = null,
+  championLabel = null,
 }: {
   rows: LiveRow[];
   pot: number;
   startedAt: number;
   now: number;
+  /**
+   * Last season's champion (`derived.lastSeason.championId`). Their seat
+   * gets a slow gold halo for the whole night — subtle, but you can find
+   * the champ from across the room. Null when there isn't a single one.
+   */
+  championId?: string | null;
+  /** "AUTUMN 26" — the same badge text as the summary image. */
+  championLabel?: string | null;
 }) {
   const seats = layout(rows);
   const scale = seatScale(rows.length);
@@ -213,6 +223,7 @@ export default function PokerTable({
       {seats.map(({ row, x, y, depth, plate }) => {
         // Players at the front of the table read slightly larger.
         const depthScale = scale * (0.9 + depth * 0.2);
+        const champ = championId !== null && row.playerId === championId;
         return (
           <div
             key={row.playerId}
@@ -246,6 +257,33 @@ export default function PokerTable({
               }}
             />
 
+            {/* Champion's halo: a warm gold glow behind the artwork that
+                slowly breathes. Sits under tilt and the ATM gold, which
+                are about tonight; this is about last season. The outer
+                div positions it, the inner one animates — the animation
+                owns `transform`, so they can't share an element. */}
+            {champ && (
+              <div
+                aria-hidden="true"
+                className="absolute pointer-events-none"
+                style={{
+                  left: "50%",
+                  top: "40%",
+                  width: "125%",
+                  height: "118%",
+                  transform: "translate(-50%, -50%)",
+                }}
+              >
+                <div
+                  className="champion-halo w-full h-full"
+                  style={{
+                    background:
+                      "radial-gradient(ellipse at 50% 48%, rgba(255,226,150,0.62) 0%, rgba(255,200,95,0.34) 34%, rgba(255,190,80,0.12) 52%, transparent 68%)",
+                  }}
+                />
+              </div>
+            )}
+
             <div className="flex items-end justify-center relative">
               {row.tilted && <TiltAura scale={depthScale} />}
 
@@ -264,7 +302,9 @@ export default function PokerTable({
                       ? "drop-shadow(0 0 1vw rgba(255,70,60,0.8)) drop-shadow(0 0 2.2vw rgba(220,30,30,0.5))"
                       : atm && atm.playerId === row.playerId
                         ? "drop-shadow(0 0 1vw rgba(255,206,84,0.75)) drop-shadow(0 0 2.2vw rgba(233,180,60,0.45))"
-                        : "drop-shadow(0 1.2vh 2.2vh rgba(0,0,0,0.8))",
+                        : champ
+                          ? "drop-shadow(0 0 0.6vw rgba(255,224,150,0.9)) drop-shadow(0 0 1.6vw rgba(255,200,95,0.45)) drop-shadow(0 1.2vh 2.2vh rgba(0,0,0,0.8))"
+                          : "drop-shadow(0 1.2vh 2.2vh rgba(0,0,0,0.8))",
                   }}
                 />
               ) : (
@@ -282,7 +322,9 @@ export default function PokerTable({
                         ? "rgba(255,92,92,0.9)"
                         : atm && atm.playerId === row.playerId
                           ? "rgba(255,206,84,0.9)"
-                          : row.isHost
+                          : champ
+                            ? "rgba(255,226,150,0.95)"
+                            : row.isHost
                             ? "rgba(255,214,140,0.85)"
                             : undefined
                     }
@@ -291,6 +333,32 @@ export default function PokerTable({
               )}
 
               {row.tilted && <TiltStamp scale={depthScale} />}
+
+              {/* "AUTUMN 26 CHAMP", pinned to the foot of the artwork just
+                  above the nameplate. Above the plate in z-order, since the
+                  plate rides up over the art's feet. */}
+              {champ && championLabel && (
+                <div
+                  className="absolute left-1/2 whitespace-nowrap font-black"
+                  style={{
+                    bottom: `${0.2 * depthScale}vw`,
+                    transform: "translateX(-50%)",
+                    zIndex: 5,
+                    padding: `${0.18 * depthScale}vw ${0.7 * depthScale}vw`,
+                    borderRadius: "999px",
+                    fontSize: `${0.78 * depthScale}vw`,
+                    letterSpacing: "0.16em",
+                    lineHeight: 1.2,
+                    color: "#3a2606",
+                    background: "linear-gradient(180deg, #fff1c2, #e3b04f)",
+                    border: "1px solid rgba(255,245,210,0.9)",
+                    boxShadow:
+                      "0 0.3vh 0.9vh rgba(0,0,0,0.55), 0 0 1.2vw rgba(255,214,120,0.45)",
+                  }}
+                >
+                  {championLabel} CHAMP
+                </div>
+              )}
             </div>
 
             <div className="relative">

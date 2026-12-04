@@ -25,6 +25,8 @@ export default function LiveBoard({
       pot={live.pot}
       startedAt={live.startedAt}
       now={now}
+      championId={derived.lastSeason?.championId ?? null}
+      championLabel={derived.lastSeason?.badge ?? null}
     />
   );
 }
