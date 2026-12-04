@@ -130,7 +130,8 @@ export default function PokerTable({
    * the champ from across the room. Null when there isn't a single one.
    */
   championId?: string | null;
-  /** "AUTUMN 26" — the same badge text as the summary image. */
+  /** The season word, "AUTUMN". Shown as "AUTUMN CHAMPION" — no year, by
+   *  the host's choice (the summary image keeps "AUTUMN 26 CHAMP"). */
   championLabel?: string | null;
 }) {
   const seats = layout(rows);
@@ -334,7 +335,7 @@ export default function PokerTable({
 
               {row.tilted && <TiltStamp scale={depthScale} />}
 
-              {/* "AUTUMN 26 CHAMP", pinned to the foot of the artwork just
+              {/* "AUTUMN CHAMPION", pinned to the foot of the artwork just
                   above the nameplate. Above the plate in z-order, since the
                   plate rides up over the art's feet. */}
               {champ && championLabel && (
@@ -356,7 +357,7 @@ export default function PokerTable({
                       "0 0.3vh 0.9vh rgba(0,0,0,0.55), 0 0 1.2vw rgba(255,214,120,0.45)",
                   }}
                 >
-                  {championLabel} CHAMP
+                  {championLabel} CHAMPION
                 </div>
               )}
             </div>

@@ -26,7 +26,7 @@ export default function LiveBoard({
       startedAt={live.startedAt}
       now={now}
       championId={derived.lastSeason?.championId ?? null}
-      championLabel={derived.lastSeason?.badge ?? null}
+      championLabel={derived.lastSeason?.word.toUpperCase() ?? null}
     />
   );
 }
