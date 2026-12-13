@@ -20,7 +20,11 @@ export type CardKind =
   | "bar"
   | "fact"
   | "headToHead"
-  | "spotlight";
+  | "spotlight"
+  /** Last season's champion, full-height art. Scheduled — see champion.ts. */
+  | "champion";
+
+export type ChampionIcon = "crown" | "dinner" | "trophy" | "chart" | "star";
 
 export interface CardDatum {
   label: string;
@@ -63,6 +67,11 @@ export interface Card {
    * what's happening now.
    */
   weight?: number;
+  /** Champion cards: gold line above the headline (`title`), and its icon. */
+  eyebrow?: string;
+  icon?: ChampionIcon;
+  /** Champion cards: subline in normal case rather than tracked capitals. */
+  plainSubtitle?: boolean;
 }
 
 const WEEKDAY = [

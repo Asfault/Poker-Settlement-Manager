@@ -286,3 +286,32 @@ body::before {
   pointer-events: none;
   z-index: -1;
 }
+
+/* Champion cards (components/display/ChampionCard.tsx), 12s each —
+   CHAMPION_MS in lib/display/champion.ts. Avatar rises in by 0.8s (6.7%),
+   text by 1.3s (10.8%), slow zoom through a 10s hold, all fade by 12s. */
+@keyframes champAvatar {
+  0% { opacity: 0; transform: translateY(6%) scale(1); animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); }
+  6.7% { opacity: 1; transform: translateY(0) scale(1); animation-timing-function: linear; }
+  94.2% { opacity: 1; transform: translateY(0) scale(1.05); }
+  100% { opacity: 0; transform: translateY(0) scale(1.054); }
+}
+@keyframes champGlow {
+  0% { opacity: 0; animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); }
+  8% { opacity: 1; }
+  94.2% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes champText {
+  0% { opacity: 0; transform: translateY(2.4vh); }
+  6.7% { opacity: 0; transform: translateY(2.4vh); animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); }
+  10.8% { opacity: 1; transform: translateY(0); }
+  94.2% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(0); }
+}
+@keyframes champBg {
+  0% { opacity: 0; }
+  2.5% { opacity: 1; }
+  94.2% { opacity: 1; }
+  100% { opacity: 0; }
+}

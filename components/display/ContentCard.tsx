@@ -2,6 +2,7 @@
 
 import type { Card, CardDatum } from "@/lib/display/content";
 import DisplayAvatar from "./DisplayAvatar";
+import ChampionCard from "./ChampionCard";
 
 const TONE: Record<string, string> = {
   win: "#22c55e",
@@ -36,6 +37,7 @@ export default function ContentCard({ card }: { card: Card }) {
       {card.kind === "bar" && <BarBody card={card} />}
       {card.kind === "pie" && <PieBody card={card} />}
       {card.kind === "headToHead" && <HeadToHeadBody card={card} />}
+      {card.kind === "champion" && <ChampionCard card={card} />}
     </div>
   );
 }

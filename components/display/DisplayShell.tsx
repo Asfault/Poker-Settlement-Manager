@@ -18,6 +18,14 @@ import {
   triggeredCards,
 } from "@/lib/display/content";
 import { buildRecap } from "@/lib/display/recap";
+import {
+  CHAMPION_MS,
+  championContext,
+  firstBuyInOf,
+  pickOnDemand,
+  pickScheduled,
+  slotsDue,
+} from "@/lib/display/champion";
 import LiveBoard from "./LiveBoard";
 import BuyInTicker from "./BuyInTicker";
 import ShotClock from "./ShotClock";
@@ -111,6 +119,16 @@ export default function DisplayShell({
   const drawerOpen = useRef(false);
   const drawerQueue = useRef<string[]>([]);
   const drawerTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  /**
+   * Champion cards for the current session: how many scheduled slots are
+   * done and which cards have been shown. Reset when the session changes.
+   */
+  const championState = useRef<{
+    sessionId: string;
+    done: number;
+    used: Set<string>;
+  } | null>(null);
 
   // ---------- History: large, rarely changes ----------
 
@@ -213,10 +231,12 @@ export default function DisplayShell({
   // they always see current data.
   const derivedRef = useRef(derived);
   const historyRef = useRef(history);
+  const recapRef = useRef(recap);
   useEffect(() => {
     derivedRef.current = derived;
     historyRef.current = history;
-  }, [derived, history]);
+    recapRef.current = recap;
+  }, [derived, history, recap]);
 
   // ---------- Show a card ----------
 
@@ -270,6 +290,76 @@ export default function DisplayShell({
     lastAlertAt.current = t;
     show(next, ALERT_MS);
   }, [derived, show]);
+
+  // ---------- Champion cards: one every 90 minutes ----------
+  //
+  // A filler category on its own clock rather than the random gap. Checked
+  // whenever `derived` recomputes (every 10s), which is close enough for a
+  // 90-minute cadence. Waits for a clear screen — an alert, a filler card
+  // or the drawer finish first — and if several slots passed while it was
+  // blocked, it shows one card, not a burst.
+
+  useEffect(() => {
+    const live = derived?.live;
+    if (!derived || !live) return;
+    const first = firstBuyInOf(live);
+    if (first === null) return;
+    const ctx = championContext(derived);
+    if (!ctx) return;
+
+    const due = slotsDue(first, Date.now());
+    const s = championState.current;
+    if (!s || s.sessionId !== live.sessionId) {
+      // First sight of this session. Opening the TV mid-game counts slots
+      // already past as done, so it doesn't fire one the moment it loads.
+      championState.current = {
+        sessionId: live.sessionId,
+        done: due,
+        used: new Set(),
+      };
+      return;
+    }
+    if (due <= s.done) return;
+    if (overlayRef.current || drawerOpen.current) return;
+
+    const card = pickScheduled(s.done + 1, s.used, ctx, derived);
+    s.done = due;
+    if (!card) return;
+    s.used.add(card.id);
+    show(card, CHAMPION_MS);
+  }, [derived, show]);
+
+  // C fires a champion card now (a big pot, someone busts). Esc dismisses
+  // one; so does a click on it (below).
+  const dismissChampion = useCallback(() => {
+    if (overlayRef.current?.kind !== "champion") return;
+    if (overlayTimer.current) clearTimeout(overlayTimer.current);
+    setOverlay(null);
+    overlayRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Escape") {
+        dismissChampion();
+        return;
+      }
+      if (e.key !== "c" && e.key !== "C") return;
+      const current = derivedRef.current;
+      if (!current || recapRef.current) return;
+      const ctx = championContext(current);
+      if (!ctx) return;
+      const s = championState.current;
+      const used =
+        s && s.sessionId === current.live?.sessionId ? s.used : new Set<string>();
+      const card = pickOnDemand(used, ctx);
+      used.add(card.id);
+      show(card, CHAMPION_MS);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [show, dismissChampion]);
 
   // ---------- Player spotlight drawer ----------
 
@@ -444,9 +534,14 @@ export default function DisplayShell({
 
       {overlay && !recap && (
         <div
-          className={`absolute inset-0 z-40 flex flex-col justify-center bg-[#051911]/95 ${
-            // Art alerts bleed to the edges; everything else keeps its padding.
-            overlay.artUrl ? "" : "p-[5vh_6vw]"
+          onClick={dismissChampion}
+          className={`absolute inset-0 z-40 flex flex-col justify-center ${
+            // Champion cards bring their own background and fade it out.
+            overlay.kind === "champion" ? "" : "bg-[#051911]/95"
+          } ${
+            // Art alerts and champion cards bleed to the edges; everything
+            // else keeps its padding.
+            overlay.artUrl || overlay.kind === "champion" ? "" : "p-[5vh_6vw]"
           }`}
         >
           <ContentCard card={overlay} />
