@@ -8,6 +8,7 @@ import { formatDateTime, formatINR } from "@/lib/format";
 import Button from "@/components/Button";
 import Card from "@/components/Card";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import AnthemCard from "@/components/host/AnthemCard";
 import { errorMessage } from "@/lib/errors";
 
 export default function DisplaySettingsPage() {
@@ -179,6 +180,8 @@ export default function DisplaySettingsPage() {
                 </p>
               )}
             </Card>
+
+            <AnthemCard />
 
             {/* House fees. Not poker — a pure transfer, kept out of stats and
                 out of the way. See lib/houseFee.ts. */}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  DisplayAnthem,
   DisplayHistorySession,
   DisplayLiveSession,
   DisplayPayload,
@@ -29,6 +30,7 @@ import {
 import LiveBoard from "./LiveBoard";
 import BuyInTicker from "./BuyInTicker";
 import ShotClock from "./ShotClock";
+import AnthemPlayer from "./AnthemPlayer";
 import RecapPanels from "./RecapPanels";
 import ContentCard from "./ContentCard";
 import PlayerDrawer from "./PlayerDrawer";
@@ -94,6 +96,16 @@ export default function DisplayShell({
    * against this rather than the TV's own clock, which is frequently wrong.
    */
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
+
+  /**
+   * The anthem (migration 017). While it's on screen nothing else starts:
+   * filler, champion cards, alerts and the drawer all wait.
+   */
+  const [anthem, setAnthem] = useState<DisplayAnthem | null>(null);
+  const anthemActive = useRef(false);
+  const onAnthemActive = useCallback((active: boolean) => {
+    anthemActive.current = active;
+  }, []);
 
   // What's currently on top of the board, if anything.
   const [overlay, setOverlay] = useState<Card | null>(null);
@@ -172,6 +184,10 @@ export default function DisplayShell({
         return;
       }
       setLive(next.live);
+      // Polled every second — keep the same object unless it changed.
+      setAnthem((prev) =>
+        JSON.stringify(prev) === JSON.stringify(next.anthem) ? prev : next.anthem,
+      );
       setError(null);
       if (next.server_time) {
         const skew = new Date(next.server_time).getTime() - Date.now();
@@ -281,6 +297,7 @@ export default function DisplayShell({
 
     const next = fresh[0];
     if (!next) return;
+    if (anthemActive.current) return;
 
     // One alert at a time. Anything still waiting when the gap ends only
     // runs if it's still fresh — the check above sees to that.
@@ -320,7 +337,9 @@ export default function DisplayShell({
       return;
     }
     if (due <= s.done) return;
-    if (overlayRef.current || drawerOpen.current) return;
+    if (overlayRef.current || drawerOpen.current || anthemActive.current) {
+      return;
+    }
 
     const card = pickScheduled(s.done + 1, s.used, ctx, derived);
     s.done = due;
@@ -347,7 +366,7 @@ export default function DisplayShell({
       }
       if (e.key !== "c" && e.key !== "C") return;
       const current = derivedRef.current;
-      if (!current || recapRef.current) return;
+      if (!current || recapRef.current || anthemActive.current) return;
       const ctx = championContext(current);
       if (!ctx) return;
       const s = championState.current;
@@ -374,6 +393,11 @@ export default function DisplayShell({
     }
 
     function openNext() {
+      // The anthem owns the screen — try again in a minute.
+      if (anthemActive.current) {
+        drawerTimers.current.push(setTimeout(openNext, 60_000));
+        return;
+      }
       const current = derivedRef.current;
       const liveRows = current?.live?.rows ?? [];
       if (liveRows.length === 0) return;
@@ -450,7 +474,12 @@ export default function DisplayShell({
         // Read data through refs: this timer outlives its closure, so
         // anything captured above would be minutes out of date.
         const current = derivedRef.current;
-        if (overlayRef.current || drawerOpen.current || !current) {
+        if (
+          overlayRef.current ||
+          drawerOpen.current ||
+          anthemActive.current ||
+          !current
+        ) {
           scheduleNext();
           return;
         }
@@ -561,6 +590,13 @@ export default function DisplayShell({
             : null
         }
         serverOffsetMs={serverOffsetMs}
+      />
+
+      {/* Above everything, the shot clock included. */}
+      <AnthemPlayer
+        anthem={anthem}
+        serverOffsetMs={serverOffsetMs}
+        onActiveChange={onAnthemActive}
       />
 
       {error && (

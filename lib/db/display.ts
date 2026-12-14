@@ -148,6 +148,15 @@ export interface DisplayLiveOnly {
   /** Used to notice when a session finished and history needs refreshing. */
   completed_count: number;
   server_time: string;
+  /** The anthem (migration 017): null when none uploaded or not migrated. */
+  anthem: DisplayAnthem | null;
+}
+
+export interface DisplayAnthem {
+  url: string;
+  duration_ms: number | null;
+  /** When the host pressed play, or null. */
+  started_at: string | null;
 }
 
 /** Small and fast — safe to poll every second. */
@@ -156,13 +165,20 @@ export async function fetchLive(pw: string): Promise<DisplayLiveOnly> {
   if (error) throw error;
   const payload = data as DisplayLiveOnly | null;
   if (!payload || payload.ok !== true) {
-    return { ok: false, live: null, completed_count: 0, server_time: "" };
+    return {
+      ok: false,
+      live: null,
+      completed_count: 0,
+      server_time: "",
+      anthem: null,
+    };
   }
   return {
     ok: true,
     live: payload.live ?? null,
     completed_count: payload.completed_count ?? 0,
     server_time: payload.server_time,
+    anthem: payload.anthem ?? null,
   };
 }
 

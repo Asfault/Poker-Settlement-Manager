@@ -33,6 +33,9 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import ExpenseSheet from "./ExpenseSheet";
 import PlayerAvatar from "./PlayerAvatar";
 import { errorMessage } from "@/lib/errors";
+import { AnthemSettings, getAnthem } from "@/lib/db/anthem";
+import { formatSeconds, useAnthemPlayback } from "./useAnthemPlayback";
+import { CrownIcon, PauseIcon } from "./AnthemIcons";
 
 const QUICK_AMOUNTS = [1000, 2500, 5000, 10000];
 
@@ -80,6 +83,14 @@ export default function HostLiveSession({
   useEffect(() => {
     listPlayers().then(setRoster).catch(() => setRoster([]));
   }, []);
+
+  // The champion's anthem. Null until one is uploaded (or before
+  // migration 017), and then the button simply isn't there.
+  const [anthem, setAnthem] = useState<AnthemSettings | null>(null);
+  useEffect(() => {
+    getAnthem().then(setAnthem).catch(() => setAnthem(null));
+  }, []);
+  const anthemPlayback = useAnthemPlayback(anthem, setError);
 
   const refreshExpenses = useMemo(
     () => () =>
@@ -491,6 +502,34 @@ export default function HostLiveSession({
               </Card>
             );
           })}
+
+          {/* The champion's anthem on the TV — tapped once everyone's
+              seated. Tap again to stop it early. */}
+          {anthem?.url && (
+            <button
+              onClick={anthemPlayback.toggle}
+              className={`w-full min-h-[56px] rounded-2xl border font-semibold transition-colors flex items-center justify-center gap-2.5 text-gold-400 ${
+                anthemPlayback.playing
+                  ? "border-gold-400 bg-gold-400/15"
+                  : "border-gold-400/55 hover:border-gold-400"
+              }`}
+            >
+              {anthemPlayback.playing ? (
+                <>
+                  <PauseIcon />
+                  Anthem playing · stop
+                  <span className="tabular-nums font-medium opacity-70">
+                    {formatSeconds(anthemPlayback.secondsLeft)}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <CrownIcon />
+                  Play anthem on TV
+                </>
+              )}
+            </button>
+          )}
 
           {/* Shot clock. One button, 30 seconds, no options — it needs to be
               tappable without looking while a hand is stalling. */}
