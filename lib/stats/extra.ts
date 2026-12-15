@@ -30,6 +30,11 @@ export interface Records {
   biggestPot: { sessionId: string; at: number; amount: number } | null;
   longestSession: { sessionId: string; at: number; ms: number } | null;
   mostBuyIns: NightRecord | null;
+  /**
+   * Most rupees one player put in on one night. Backfill counts: its single
+   * aggregate buy-in row still holds the night's full amount (as avgBuyIn).
+   */
+  biggestBuyIn: NightRecord | null;
 }
 
 export function computeRecords(sessions: SessionSummary[]): Records {
@@ -39,6 +44,7 @@ export function computeRecords(sessions: SessionSummary[]): Records {
     biggestPot: null,
     longestSession: null,
     mostBuyIns: null,
+    biggestBuyIn: null,
   };
 
   for (const s of sessions) {
@@ -89,6 +95,17 @@ export function computeRecords(sessions: SessionSummary[]): Records {
           at: s.startedAt,
           name: p.name,
           amount: p.buyInCount,
+        };
+      }
+      if (
+        p.totalBuyIn > 0 &&
+        (out.biggestBuyIn === null || p.totalBuyIn > out.biggestBuyIn.amount)
+      ) {
+        out.biggestBuyIn = {
+          sessionId: s.id,
+          at: s.startedAt,
+          name: p.name,
+          amount: p.totalBuyIn,
         };
       }
     }

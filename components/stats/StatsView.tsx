@@ -261,6 +261,16 @@ export default function StatsView({
           tone="loss"
         />
         <RecordRow
+          label="Biggest buy-in"
+          who={records.biggestBuyIn?.name ?? "—"}
+          value={
+            records.biggestBuyIn
+              ? `${formatINR(records.biggestBuyIn.amount)} in a night`
+              : "—"
+          }
+          at={records.biggestBuyIn?.at ?? null}
+        />
+        <RecordRow
           label="Longest session"
           who={records.longestSession ? "The whole table" : "—"}
           value={

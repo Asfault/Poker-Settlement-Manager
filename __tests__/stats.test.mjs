@@ -61,6 +61,7 @@ function computeRecords(sessions) {
     biggestPot: null,
     longestSession: null,
     mostBuyIns: null,
+    biggestBuyIn: null,
   };
   for (const s of sessions) {
     if (out.biggestPot === null || s.pot > out.biggestPot.amount) {
@@ -86,6 +87,12 @@ function computeRecords(sessions) {
         (out.mostBuyIns === null || p.buyInCount > out.mostBuyIns.amount)
       ) {
         out.mostBuyIns = { name: p.name, amount: p.buyInCount };
+      }
+      if (
+        p.totalBuyIn > 0 &&
+        (out.biggestBuyIn === null || p.totalBuyIn > out.biggestBuyIn.amount)
+      ) {
+        out.biggestBuyIn = { name: p.name, amount: p.totalBuyIn };
       }
     }
   }
@@ -379,6 +386,18 @@ console.log("\nRecords");
     r.mostBuyIns,
     { name: "Sita", amount: 3 },
   );
+  // Rupees, not count — and backfill counts, since its lump row is the
+  // night's real total. Ram's ₹9,000 backfilled night is the biggest here.
+  check("biggest buy-in is the most rupees in one night", r.biggestBuyIn, {
+    name: "Ram",
+    amount: 9000,
+  });
+  check(
+    "biggest buy-in goes by rupees, not by reloads",
+    computeRecords([sessions[0]]).biggestBuyIn,
+    { name: "Sita", amount: 3000 },
+  );
+  check("no buy-ins means no record", computeRecords([]).biggestBuyIn, null);
 }
 
 // ---------- group extras ----------
