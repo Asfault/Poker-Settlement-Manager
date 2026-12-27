@@ -37,6 +37,7 @@ import PlayerDrawer from "./PlayerDrawer";
 import { PlayerCard, buildPlayerCard, historyFor } from "@/lib/display/playerCard";
 import { useWakeLock } from "@/lib/display/useWakeLock";
 import { errorMessage } from "@/lib/errors";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 const LIVE_POLL_MS = 1000; // buy-ins land on the TV within a second
 const HISTORY_POLL_MS = 5 * 60 * 1000; // safety net; also refetched on change
@@ -175,9 +176,17 @@ export default function DisplayShell({
 
   // ---------- Live: small, polled every second ----------
 
+  // The 1s poll and a clock nudge can overlap; only the newest answer counts,
+  // or a slow older response could briefly undo the clock.
+  const liveRequestSeq = useRef(0);
+  const liveAppliedSeq = useRef(0);
+
   const loadLive = useCallback(async () => {
+    const seq = ++liveRequestSeq.current;
     try {
       const next = await fetchLive(password);
+      if (seq < liveAppliedSeq.current) return;
+      liveAppliedSeq.current = seq;
       if (!next.ok) {
         forgetPassword();
         onSignOut();
@@ -218,6 +227,31 @@ export default function DisplayShell({
     const id = setInterval(loadLive, LIVE_POLL_MS);
     return () => clearInterval(id);
   }, [loadLive]);
+
+  // ---------- Clock nudge: fetch at once instead of waiting for the poll ----
+  // Migration 019 broadcasts on `display-clock` whenever a clock starts or
+  // stops. The message carries nothing we trust — it only triggers the usual
+  // password-checked fetch, so a spoofed nudge can at most poll early. If the
+  // channel drops or Realtime is off, the 1s poll above still catches it.
+  const loadLiveRef = useRef(loadLive);
+  loadLiveRef.current = loadLive;
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let lastNudge = 0;
+    const channel = supabase
+      .channel("display-clock")
+      .on("broadcast", { event: "clock" }, () => {
+        const t = Date.now();
+        if (t - lastNudge < 250) return; // a burst is one nudge
+        lastNudge = t;
+        loadLiveRef.current();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   // Ticking clock for elapsed time and the tilt window.
   useEffect(() => {

@@ -4,11 +4,21 @@
  * to clock_button(), which checks the secret and toggles the shot clock on
  * the live session.
  *
+ * GET is the button's keep-warm ping (migration 019): it makes one tiny
+ * database call, so this function and its connection to Supabase stay warm
+ * between presses, not just the button's connection to Vercel.
+ *
  * Edge runtime so it runs in the region nearest the button, not a US one —
  * every hop is felt between the press and the TV.
  */
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
+
+function supabaseEnv(): { url: string; key: string } | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  return url && key ? { url, key } : null;
+}
 
 export async function POST(req: Request): Promise<Response> {
   let secret = "";
@@ -20,15 +30,14 @@ export async function POST(req: Request): Promise<Response> {
   }
   if (!secret) return Response.json({ ok: false, reason: "denied" }, { status: 401 });
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) {
+  const env = supabaseEnv();
+  if (!env) {
     return Response.json({ ok: false, reason: "not_configured" }, { status: 500 });
   }
 
-  const res = await fetch(`${url}/rest/v1/rpc/clock_button`, {
+  const res = await fetch(`${env.url}/rest/v1/rpc/clock_button`, {
     method: "POST",
-    headers: { apikey: key, "Content-Type": "application/json" },
+    headers: { apikey: env.key, "Content-Type": "application/json" },
     body: JSON.stringify({ secret }),
     cache: "no-store",
   });
@@ -39,7 +48,19 @@ export async function POST(req: Request): Promise<Response> {
   return Response.json(result, { status: result.ok ? 200 : 401 });
 }
 
-// Anything but POST gets nothing useful.
-export function GET(): Response {
-  return Response.json({ ok: false }, { status: 405 });
+// Keep-warm ping. Reveals nothing and changes nothing.
+export async function GET(): Promise<Response> {
+  const env = supabaseEnv();
+  if (!env) return new Response(null, { status: 204 });
+  try {
+    await fetch(`${env.url}/rest/v1/rpc/clock_button_ping`, {
+      method: "POST",
+      headers: { apikey: env.key, "Content-Type": "application/json" },
+      body: "{}",
+      cache: "no-store",
+    });
+  } catch {
+    // a failed ping is harmless; the next one tries again
+  }
+  return new Response(null, { status: 204 });
 }
